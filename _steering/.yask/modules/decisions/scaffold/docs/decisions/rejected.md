@@ -4,8 +4,8 @@ description: Register of options that were considered and rejected, with the rea
 ---
 # Rejected options
 
-Format: `- <option> — <why rejected> {#r-<4 hex> src=<decision or source path>}`
+Format: `- [r-<4 hex> src=<decision or source path>] <option> — <why rejected>`. Older trailing id forms still work.
 Add a line when an option is explicitly rejected. Remove a line only if the reason no longer holds, and say why in the commit message.
 
 ## Register
-- Example: sequential decision numbers — collide when two branches create the next one {#r-0000 src=_steering/.yask/conventions.md}
+- [r-0000 src=_steering/.yask/conventions.md] Example: sequential decision numbers — collide when two branches create the next one

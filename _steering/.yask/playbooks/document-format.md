@@ -30,7 +30,7 @@ These rules apply to playbooks, READMEs, specs and guides; a project rule may na
 
 - Compress, don't merely cut: keep the decision, the reason and the next action; drop restatement, edit history, hedging and examples that repeat the rule.
 - Summary first, depth on demand. One fact, one home; link instead of repeating.
-- Prefer prose or bullets. Number only steps whose order matters and items other text cites by number: stable ids, or a playbook's sections when other files cite them by number. Avoid numbered sections and long numbered lists otherwise (`conventions.md`), and skip them where the order is self-evident or irrelevant.
+- Prefer prose or bullets. Numbering is the narrow exception in `conventions.md#Writing`: only steps in sequence or a flow the reader must see; never section headings or reorderable sets. Cite items by explicit id and sections by name; a list position is never an id.
 - Use imperative voice. Give the reason for a non-obvious rule in a short clause so a reader can extend it.
 - One term per concept, defined once. No "as above", dated banners or narration of the edit.
 - A folder `README.md` is one page: what the folder is for, who owns its facts, and where to look next.
@@ -65,6 +65,7 @@ A cross-project directive goes in shared steering.
 Every edit:
 
 - Check who else is editing, keep a backup, change the document in one read-modify-write step, and do not restructure a document another session is editing.
+- For a repeated mechanical change in one file or section, match the pattern and replace all occurrences in one pass rather than editing each line; verify the diff afterwards.
 - Curate as you add: remove superseded, finished or redundant text in the same edit.
 - Replace status that a later fact supersedes; compare a status text with the live state before trusting it.
 - Finished work leaves status and tasks; its outcome lives in the owning document or log.
@@ -91,7 +92,7 @@ Read the whole document before you restructure, summarize, extend or contradict 
 ## Links, cites and names
 
 - Use descriptive link text and relative paths. Validate every link at each documentation change; a broken link is a high-priority fix.
-- Cite by stable id or named section, never by position. Identifiers are unique and never reused; a retired item leaves a stub that keeps its id.
+- Cite by stable id or named section, never by position. A list ordinal is not an id. Identifiers are unique and never reused; a retired item leaves a stub that keeps its id.
 - After moving, renaming or merging documents, update the map, any index and every cite before committing.
 - Where things must trace to each other (requirements to design to tests, claims to sources), keep the trace in both directions.
 - Names are specific, never generic; a file name says what it owns.

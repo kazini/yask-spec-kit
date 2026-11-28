@@ -4,4 +4,4 @@ default: true
 requires: [knowledge, decisions]
 where:
   - { holds: "A build stage in practical terms, with the criteria that gate moving on", path: "_workboard/stages/", kind: working }
-checks: [ids-unique-never-reused, trace-refs-resolve, invariants-name-a-check, approved-before-tasks, predicates-defined, criteria-name-a-check, checks-resolve]
+checks: [ids-unique-never-reused, trace-refs-resolve, invariants-name-a-check, approved-before-tasks, predicates-defined, criteria-name-a-check, decision-rows-have-a-requirement, checks-resolve]

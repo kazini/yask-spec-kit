@@ -5,4 +5,4 @@ requires: [core]
 where:
   - { holds: "What happened (your append-only log, one file per UTC day)", path: "_workboard/people/<you>/log/", kind: personal }
   - { holds: "Your drafts and scratch files", path: "_workboard/people/<you>/", kind: personal }
-checks: [task-ids-resolve, label-syntax, stale-started]
+checks: [task-ids-resolve, label-syntax, unlabelled-item, stale-started]

@@ -9,4 +9,4 @@ Workspace adaptations of the documentation playbooks (`document-handling.md` rou
 - **Parameters.** Priority timelines and similar settings go in `AGENTS.md`.
 - **Conversation conduct.** The self-monitoring section of `document-thinking.md` governs conduct, not documents.
 - **Readers.** Give a newcomer a `README.md` in the work area or a guide named for the task or subject, in `docs/` or beside the work. Keep steps and the reason for them in separate, linked documents. Give a step-by-step guide `covers:` or `review_by` so stale checks flag it (`conventions.md`).
-- **Numbering.** Refer to sections by name in project documents (`conventions.md`); number only procedure steps, stable ids and playbook sections that other files cite by number.
+- **Numbering.** Follow `conventions.md#Writing`: never number section headings; number only steps in sequence or a flow the reader must see. Cite items by explicit id and sections by name; a list position is never an id.

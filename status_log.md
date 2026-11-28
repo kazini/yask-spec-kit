@@ -13,4 +13,5 @@ Not yet started.
 - No project-specific directives yet defined.
 
 ## Current focus
+- [t-0000 for=@name st=OPEN] <2026-11-28T22:45Z> Example: write the kickoff summary; replace this line with current status when work starts.
 - Example: Write README and rewrite AGENTS.md to match new project, write steering documentation, draft specification documentation, ingest data, categorize and port existing resources to fit the workspace schema.

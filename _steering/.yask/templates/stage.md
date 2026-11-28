@@ -9,9 +9,9 @@ approved_by:
 Position: <one line, in practical terms>.
 
 ## Requirements
-### <ST>-1 <Title>
+### [q-1a2b] <Title>
 Acceptance criteria (the system SHALL)
-1. <criterion> — validates <architecture requirement id>
+- [c-1a2b] <criterion> — validates <architecture requirement id, e.g. [q-3d4e]>
 
 ## Success criteria (gate to move on)
 -

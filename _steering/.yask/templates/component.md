@@ -13,13 +13,13 @@ Position in the system: <one line>.
 Terms (optional)
   <predicate> := <observable condition>
 Axioms
-  A1 invariant: <statement> → <named check>
-  A2 principle: <statement; prefer / consider>
+  [a-1a2b] invariant: <statement> → <named check>
+  [a-3d4e] principle: <statement; prefer / consider>
 
-### <PFX>-1 <Title>
+### [q-1a2b] <Title>
 Acceptance criteria (the system SHALL)
-1. WHEN <trigger>: <response> → <check name>
-2. IF <condition>: <recovery> → <check name>
+- [c-1a2b] WHEN <trigger>: <response> → <check name>
+- [c-3d4e] IF <condition>: <recovery> → <check name>
 
 ## Design
 Boundaries: <what this component owns and does not own>
