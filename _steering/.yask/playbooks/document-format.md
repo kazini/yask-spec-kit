@@ -5,8 +5,8 @@ use_when: "Write a document or decide where a fact belongs: which folder or file
 description: "Document format: one home per fact, compressed writing, status marks, dates, edit hygiene and stable names."
 ---
 # Document format
-
 Use this when writing a document or deciding what goes where. `document-handling.md` routes the other document modules; `document-thinking.md` covers register and ambiguity, `document-method.md` covers change and review.
+
 
 ## One home per fact
 
@@ -24,20 +24,23 @@ Status marks say what a claim is:
 
 A project may add labels (*binding*, *aspirational*, *working*, *steering*, *state*, *navigation*) and lists them in `AGENTS.md`.
 
-## Short writing
 
+## Short writing
 These rules apply to playbooks, READMEs, specs and guides; a project rule may narrow them.
 
 - Compress, don't merely cut: keep the decision, the reason and the next action; drop restatement, edit history, hedging and examples that repeat the rule.
 - Summary first, depth on demand. One fact, one home; link instead of repeating.
 - Prefer prose or bullets. Numbering is the narrow exception in `conventions.md#Writing`: only steps in sequence or a flow the reader must see; never section headings or reorderable sets. Cite items by explicit id and sections by name; a list position is never an id.
+- When a user writes an entry meant for an ID list, parse it into the existing form, keep their wording and voice, condense only a brain dump, and flag placeholder ids or missing components instead of guessing them.
+- In a custom ID item list, separate top-level items with one blank line (a jump line) when either item has sub-lines; consecutive one-line items stay tight, including in mixed lists. Leave at least one blank line before the top of an ID list; sub-items stay tight. Ordinary bullet lists keep their own spacing.
+- In a `.md` file, leave at least two blank lines between the previous section's end and a `#` heading, and no blank line between a heading and the paragraph that follows it. Generated blocks stay as the tool writes them.
 - Use imperative voice. Give the reason for a non-obvious rule in a short clause so a reader can extend it.
 - One term per concept, defined once. No "as above", dated banners or narration of the edit.
 - A folder `README.md` is one page: what the folder is for, who owns its facts, and where to look next.
 - Test: a fresh reader can act from the shorter text without opening the old one.
 
-## Roles and where a fact goes
 
+## Roles and where a fact goes
 A project omits roles it does not need. A new fact goes to the role that receives it; one that fits two follows one-home-per-fact.
 
 | Role | Holds | Receives |
@@ -54,14 +57,15 @@ A project omits roles it does not need. A new fact goes to the role that receive
 
 A cross-project directive goes in shared steering.
 
+
 ## History and dates
 
 - Dates and times appear only in the log, in the project's format, taken from the system clock and never typed by hand.
 - Other documents carry no dates, no "rewritten", "condensed" or "replaces the earlier" banners, and no status narration.
 - With version control, commit before a large rewrite and commit documentation with related changes under descriptive messages. Without it, archive verbatim (`<archive>/<what>_<timestamp>.md`), add an index line in the log, and leave a stub where the text stood if anything cites its section.
 
-## Edit hygiene
 
+## Edit hygiene
 Every edit:
 
 - Check who else is editing, keep a backup, change the document in one read-modify-write step, and do not restructure a document another session is editing.
@@ -73,8 +77,8 @@ Every edit:
 - Give a suggestion a brief mention with the reason it might help; do not evaluate it until needed.
 - Never write a hand-typed timestamp, diary narration about tooling or documentation work in a run log, or a secret.
 
-## Writing and optimizing
 
+## Writing and optimizing
 Before writing or changing, ask who reads it and when, what decision or action it supports, what behavior it encourages or constrains, and what would be lost if specific elements changed.
 
 A new document states its existing coverage, owner, register and open items, with reasons attached to non-obvious rules and one short labelled example where a rule would be misread. `document-method.md` handles the change process.
@@ -88,6 +92,7 @@ An existing document is optimized by mapping its ecosystem and role, consolidati
 | Reference information (templates, patterns, examples, specifications) | complete examples, templates, catalogs |
 
 Read the whole document before you restructure, summarize, extend or contradict it (`document-method.md`).
+
 
 ## Links, cites and names
 

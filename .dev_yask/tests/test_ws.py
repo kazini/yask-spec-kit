@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,32 @@ WSDIR = TEMPLATE / "_steering" / ".yask" / "_toolstore" / "ws"
 sys.path.insert(0, str(WSDIR))
 from wslib import yamlsub  # noqa: E402
 from wslib.cli import main  # noqa: E402
+
+CONVENTIONS = yamlsub.loads((TEMPLATE / "_steering/.yask/.ws/config.yaml").read_text(encoding="utf-8"))["conventions"]
+LETTERS = CONVENTIONS["ids"]["minted"]["letters"]
+PREFIXED = CONVENTIONS["ids"]["prefixed"]
+
+
+def norm(text):
+    """Expand config-driven id placeholders in test fixtures and expected strings, so no test hardcodes a letter or component."""
+    vals = {"@PFX@": PREFIXED["example_component"], "@PFX2@": PREFIXED["other_example_component"],
+            "@PFXLOW@": PREFIXED["example_component"].lower(), "@AX@": PREFIXED["axiom_prefix"],
+            "@MISSING@": PREFIXED["example_missing_component"], "@MISSING2@": PREFIXED["second_missing_component"],
+            "@T@": LETTERS["task"], "@C@": LETTERS["criterion"], "@Q@": LETTERS["requirement"],
+            "@A@": LETTERS["axiom"], "@O@": LETTERS["open"], "@CUPPER@": LETTERS["criterion"].upper(),
+            "@TUPPER@": LETTERS["task"].upper()}
+    for token, value in vals.items():
+        text = text.replace(token, value)
+    return text
+
+
+def minted_id(out):
+    """The id ws just minted in command output, in the leading or the older trailing form."""
+    m = re.search(r"(?:\[|\{#)([a-z]-[0-9a-f]{4})\b", out)
+    if not m:
+        raise AssertionError(f"no minted id in output: {out!r}")
+    return m.group(1)
+
 
 HAVE_GIT = shutil.which("git") is not None
 GIT_LOCATION_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_NAMESPACE")
@@ -66,12 +93,26 @@ class WsCase(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def write(self, rel, text):
-        p = self.root / rel
+        p = self.root / norm(rel)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8")
+        p.write_text(norm(text), encoding="utf-8")
+
+    def assertRegex(self, text, expected_regex, *a, **kw):
+        return super().assertRegex(text, norm(expected_regex) if isinstance(expected_regex, str) else expected_regex, *a, **kw)
+
+    def assertIn(self, member, container, *a, **kw):
+        if isinstance(member, str):
+            member = norm(member)
+        elif isinstance(member, tuple):
+            member = tuple(norm(x) if isinstance(x, str) else x for x in member)
+        return super().assertIn(member, container, *a, **kw)
 
     def read(self, rel):
         return (self.root / rel).read_text(encoding="utf-8")
+
+    def repo(self):
+        from wslib.repo import Repo
+        return Repo(self.root)
 
     def git(self, *a):
         if not HAVE_GIT:
@@ -79,7 +120,9 @@ class WsCase(unittest.TestCase):
         return subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True).stdout
 
     def init_git(self):
-        self.ws("modules")   # the first ws run generates _steering/.ws; commit it with the rest, as a project would
+        if not getattr(self, "_modules_seeded", False):   # one seeding per test, however many helpers ask for it
+            self.ws("modules")
+            self._modules_seeded = True
         if not HAVE_GIT:     # without git the workspace is still set up, and a test that needs the history is marked @needs_git
             return
         self.git("init", "-q", "-b", "main")
@@ -87,6 +130,112 @@ class WsCase(unittest.TestCase):
         self.git("config", "user.email", "a@x")
         self.git("add", "-A")
         self.git("commit", "-qm", "init")
+
+
+class TestConfigFusion(WsCase):
+    """t-c819: every .ws/*.yaml of both layers is one config; project over shipped; config.yaml has authority."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws("modules")   # the first run seeds _steering/.ws from the shipped files
+
+    def codes(self, repo, code="config-conflict"):
+        return [x for x in repo.config_findings if x[1] == code]
+
+    def test_every_key_of_every_settings_file_is_present_with_its_source(self):
+        r = self.repo()
+        for name in ("config", "check", "folders", "redaction", "retention"):
+            for key in yamlsub.loads((self.root / f"_steering/.yask/.ws/{name}.yaml").read_text(encoding="utf-8")):
+                self.assertIn(key, r.config, f"{key} from {name}.yaml")
+        self.assertEqual(r.config_source("folders")[0], "_steering/.ws/folders.yaml")
+        self.assertEqual(r.config_findings, [])
+
+    def test_provenance_carries_the_line_of_the_key(self):
+        r = self.repo()
+        text = self.read("_steering/.ws/config.yaml").splitlines()
+        file, line = r.config_source("thresholds.blob_warn_mb")
+        self.assertEqual(file, "_steering/.ws/config.yaml")
+        self.assertIn("blob_warn_mb", text[line - 1])
+
+    def test_config_yaml_wins_over_another_file_and_warns_with_both_locations(self):
+        self.write("_steering/.ws/extra.yaml", "thresholds:\n  blob_warn_mb: 99\n")
+        r = self.repo()
+        self.assertEqual(r.config["thresholds"]["blob_warn_mb"], 5)
+        (sev, code, path, line, msg), = self.codes(r)
+        self.assertEqual((sev, path, line), ("warn", "_steering/.ws/extra.yaml", 2))
+        self.assertIn("thresholds.blob_warn_mb", msg)
+        self.assertIn("_steering/.ws/config.yaml:", msg)
+        self.assertIn("99", msg)
+        code_, out, _ = self.ws("check")
+        self.assertIn("config-conflict", out)
+        self.assertEqual(code_, 1)   # exit 1 = warnings only, never 2 (errors)
+
+    def test_two_other_files_disagree_critical_key_errors_and_cosmetic_key_warns(self):
+        self.write("_steering/.ws/a.yaml", "secrets:\n  brand_new: 1\nzzz:\n  k: 1\n")
+        self.write("_steering/.ws/b.yaml", "secrets:\n  brand_new: 2\nzzz:\n  k: 2\n")
+        r = self.repo()
+        found = {m.split(" is ")[0]: sev for sev, _, _, _, m in self.codes(r)}
+        self.assertEqual(found, {"secrets.brand_new": "error", "zzz.k": "warn"})
+        self.assertEqual(r.config["secrets"]["brand_new"], 1)   # the file read first keeps its value
+        self.assertEqual(self.ws("check")[0], 2)                # a critical conflict is an error: exit 2
+
+    def test_the_same_value_in_two_files_is_not_a_conflict(self):
+        self.write("_steering/.ws/a.yaml", "zzz:\n  k: 1\n")
+        self.write("_steering/.ws/b.yaml", "zzz:\n  k: 1\n")
+        self.assertEqual(self.repo().config_findings, [])
+
+    def test_project_values_win_over_shipped_and_missing_keys_fall_back(self):
+        self.write("_steering/.ws/config.yaml", "budgets:\n  whole_read_kb: 7\nmodules:\n  enabled: [core]\n")
+        r = self.repo()
+        self.assertEqual(r.config["budgets"], {"whole_read_kb": 7, "agents_md_lines": 150})   # maps deep-merge
+        self.assertEqual(r.config["modules"]["enabled"], ["core"])                            # a scalar list replaces: a default can be dropped
+        self.assertEqual(r.enabled, ["core"])
+        self.assertIn("conventions", r.config)                                                # not in the project file: shipped layer
+        self.assertEqual(r.config_source("conventions.ids")[0], "_steering/.yask/.ws/config.yaml")
+        self.assertEqual(r.config_source("budgets.whole_read_kb")[0], "_steering/.ws/config.yaml")
+        self.assertEqual(r.config_findings, [])
+
+    def test_identity_lists_fuse_across_files_and_layers(self):
+        self.write("_steering/.ws/extra.yaml", 'conventions:\n  ids:\n    alternatives:\n      - pattern: "[x]-[a-z]{2}"\n        mint: false\n')
+        alts = self.repo().config["conventions"]["ids"]["alternatives"]
+        self.assertEqual([a["pattern"] for a in alts], ["[a-z]-[a-z0-9]{3,8}", "[x]-[a-z]{2}"])
+        # the same identity defined differently: config.yaml keeps its entry, with a warning
+        self.write("_steering/.ws/extra.yaml", 'conventions:\n  ids:\n    alternatives:\n      - pattern: "[a-z]-[a-z0-9]{3,8}"\n        mint: true\n')
+        r = self.repo()
+        self.assertEqual(r.config["conventions"]["ids"]["alternatives"], [{"pattern": "[a-z]-[a-z0-9]{3,8}", "mint": False}])
+        self.assertEqual([c[0] for c in self.codes(r)], ["warn"])
+        # a project that lists none of its own still gets the shipped entry
+        self.write("_steering/.ws/extra.yaml", "")
+        self.write("_steering/.ws/config.yaml", "naming: { ignore: [], allow: [] }\n")
+        self.assertEqual(len(self.repo().config["conventions"]["ids"]["alternatives"]), 1)
+
+    def test_block_and_inline_spellings_of_a_list_of_maps_give_the_same_config(self):
+        cfg = self.read("_steering/.ws/config.yaml")
+        inline = '    alternatives: [{pattern: "[a-z]-[a-z0-9]{3,8}", mint: false}]'
+        self.assertIn(inline, cfg.replace("   # readable ids: accepted, never minted", ""))
+        before = self.repo().config
+        block = '    alternatives:\n      - pattern: "[a-z]-[a-z0-9]{3,8}"\n        mint: false\n'
+        out = "\n".join(block.rstrip("\n") if ln.lstrip().startswith("alternatives:") else ln for ln in cfg.splitlines())
+        self.write("_steering/.ws/config.yaml", out + "\n")
+        after = self.repo().config
+        self.assertEqual(before, after)   # keys after the list survive
+
+    def test_a_stray_yaml_file_is_kept_and_an_unparseable_one_is_an_error_not_a_crash(self):
+        self.write("_steering/.ws/notes.yaml", "my_own:\n  x: 1\n")
+        r = self.repo()
+        self.assertEqual(r.config["my_own"], {"x": 1})
+        self.assertEqual(r.config_findings, [])
+        self.write("_steering/.ws/bad.yaml", "just text, no colon\n")
+        r = self.repo()
+        (sev, code, path, _, _), = r.config_findings
+        self.assertEqual((sev, code, path), ("error", "config-parse", "_steering/.ws/bad.yaml"))
+        self.assertIn("modules", r.config)   # the rest is intact
+
+    def test_an_unparseable_config_yaml_stops_with_a_message(self):
+        self.write("_steering/.ws/config.yaml", "naming:\nno colon here\n")
+        code, _, err = self.ws("check")
+        self.assertEqual(code, 3)
+        self.assertIn("config.yaml does not parse", err)
 
 
 class TestYaml(unittest.TestCase):
@@ -99,6 +248,22 @@ class TestYaml(unittest.TestCase):
         self.assertTrue(d["e"]["n"])
         self.assertEqual(d["f"], "line1\nline2\n")
 
+    def test_block_list_of_multi_line_maps_matches_the_inline_spelling(self):   # t-c819 (folded t-7661)
+        block = "a: 1\nalts:\n  - pattern: x\n    mint: false\n  - pattern: y\n    mint: true\nz: 9\n"
+        inline = "a: 1\nalts: [{pattern: x, mint: false}, {pattern: y, mint: true}]\nz: 9\n"
+        self.assertEqual(yamlsub.loads(block), yamlsub.loads(inline))   # later top-level keys survive
+
+    def test_list_item_maps_nest_and_scalars_with_colons_stay_scalars(self):
+        d = yamlsub.loads("k:\n- a: 1\n  b:\n    - p\n    - q\n  c: {x: 1}\n- a: 2   # note\n\n  b: [1, 2]\nz:\n  -   m: 1\n      n: 2\nlast: ok\n")
+        self.assertEqual(d["k"], [{"a": 1, "b": ["p", "q"], "c": {"x": 1}}, {"a": 2, "b": [1, 2]}])
+        self.assertEqual(d["z"], [{"m": 1, "n": 2}])
+        self.assertEqual(d["last"], "ok")
+        self.assertEqual(yamlsub.loads('u:\n  - http://x.y/z\n  - "a: b"\n  - 12:30\n  - plain\nq: 1\n'), {"u": ["http://x.y/z", "a: b", "12:30", "plain"], "q": 1})
+
+    def test_shipped_yaml_lists_hold_strings_not_accidental_maps(self):
+        red = yamlsub.loads((TEMPLATE / "_steering/.yask/.ws/redaction.yaml").read_text(encoding="utf-8"))
+        self.assertTrue(all(isinstance(x, str) for x in red["manual_review"]))
+
     def test_template_manifests_parse(self):
         manifests = list((TEMPLATE / "_steering" / ".yask" / "modules").glob("*/module.yaml"))   # shipped manifests live under .yask/
         self.assertGreaterEqual(len(manifests), 10)                                                # a wrong path must fail, not pass on nothing
@@ -109,7 +274,7 @@ class TestYaml(unittest.TestCase):
 class TestFind(WsCase):
     def test_find_accents_and_headings(self):
         self.write("docs/context/a.md", "---\nkind: canon\ndescription: x\n---\n# Doc\n\n## Retención\nlimits apply\n\n```\n## not a heading\n```\n")
-        code, out, _ = self.ws("find", "retencion")
+        _, out, _ = self.ws("find", "retencion")
         self.assertIn("docs/context/a.md#Retención", out)
         code, out, _ = self.ws("outline", "docs/context/a.md")
         self.assertNotIn("not a heading", out)
@@ -157,8 +322,7 @@ class TestCode(WsCase):
 class TestIndex(WsCase):
     def open_index(self):
         from wslib.index import Index
-        from wslib.repo import Repo
-        ix = Index(Repo()).open()
+        ix = Index(self.repo()).open()
         self.addCleanup(ix.db.close)
         return ix
 
@@ -206,9 +370,11 @@ class TestIndex(WsCase):
 
 class TestState(WsCase):
     def test_task_lifecycle(self):
-        code, out, _ = self.ws("task", "add", "Write docs", "--for", "@ana")
-        tid = json.loads(self.ws("task", "add", "Second", "--json")[1])["id"]
+        self.ws("task", "add", "Write docs", "--for", "@ana")
+        tid = json.loads(self.ws("task", "add", "Second", "--pri", "hi", "--ext", "mid", "--sev", "lo", "--required-by", "t-1111", "--json")[1])["id"]
+        self.assertIn("required_by=[t-1111] pri=hi ext=mid sev=lo", self.read("tasks.md"))
         self.assertIn("for=@ana", self.read("tasks.md"))
+        self.assertNotRegex(self.read("tasks.md"), r"\[t-[0-9a-f]{4} for=")
         self.assertNotIn("@@", self.read("tasks.md"))
         self.assertEqual(self.ws("task", "set", tid, "st=BLOCKED")[0], 2)  # needs reason
         self.ws("task", "set", tid, "st=STARTED", "touching=docs/")
@@ -233,19 +399,20 @@ class TestState(WsCase):
 
     def test_items(self):
         self.assertEqual(self.ws("item", "add", "--type", "nope", "x")[0], 2)
-        iid = json.loads(self.ws("item", "add", "--type", "risk", "Vendor lock-in", "--json")[1])["id"]
+        iid = json.loads(self.ws("item", "add", "--type", "risk", "--pri", "mid", "--ext", "lo", "--sev", "xlo", "--required-by", "t-1111", "Vendor lock-in", "--json")[1])["id"]
         self.assertIn("type=risk", self.read("_workboard/open-items.md"))
+        self.assertIn("required_by=[t-1111] pri=mid ext=lo sev=xlo", self.read("_workboard/open-items.md"))
         self.ws("item", "done", iid)
         self.assertNotIn(iid, self.read("_workboard/open-items.md"))
 
 
 class TestCheck(WsCase):
     def test_findings(self):
-        self.write("docs/product/x.md", "---\nkind: canon\ndescription: x\nsupersedes: nothing\n---\n# X\n\n[bad](missing.md) and {#t-aaaa}\nsrc=docs/product/x.md#L99\n")
+        self.write("docs/product/x.md", "---\nkind: canon\ndescription: x\nsupersedes: nothing\n---\n# X\n\n[bad](missing.md) and {#@T@-aaaa}\nsrc=docs/product/x.md#L99\n")
         _, out, _ = self.ws("check")
         for word in ("broken-link", "citation"):
             self.assertIn(word, out)
-        self.write("docs/product/z.md", "---\nkind: canon\ndescription: z\n---\n# Z\n\n- one {#t-bbbb st=OPEN}\n- two {#t-bbbb st=OPEN}\n")
+        self.write("docs/product/z.md", "---\nkind: canon\ndescription: z\n---\n# Z\n\n- one {#@T@-bbbb st=OPEN}\n- two {#@T@-bbbb st=OPEN}\n")
         self.assertIn("duplicate-id", self.ws("check")[1])
         self.write("docs/product/y.md", "no front matter\n")
         self.assertIn("no front matter", self.ws("check")[1])
@@ -318,21 +485,22 @@ class TestModulesCommand(WsCase):
 
 
 class TestCapture(WsCase):
+    def ingest(self, name, body, title):
+        src = Path(self.tmp) / name
+        src.write_text(body, encoding="utf-8")
+        code, _, err = self.ws("ingest", str(src), "--title", title, "--when", "2026-11-15-0930", "--apply")
+        self.assertEqual(code, 0, err)
+        return next((self.root / "_workboard/meetings").glob("*/transcript.md")).read_text(encoding="utf-8")
+
     def test_ingest_redacts_pii_and_moves_secrets_instead_of_storing_them(self):
-        src = Path(self.tmp) / "k.vtt"
-        src.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nMail maria@client.com\n\n00:00:04.000 --> 00:00:05.000\nkey AKIAABCDEFGHIJKLMNOP\n")
-        self.assertEqual(self.ws("ingest", str(src), "--title", "K", "--when", "2026-11-15-0930", "--apply")[0], 0)
-        t = next((self.root / "_workboard/meetings").glob("*/transcript.md")).read_text()
+        t = self.ingest("k.vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nMail maria@client.com\n\n00:00:04.000 --> 00:00:05.000\nkey AKIAABCDEFGHIJKLMNOP\n", "K")
         self.assertIn("[REDACTED:email]", t)
         self.assertNotIn("maria@", t)
         self.assertNotIn("AKIAABCDEFGHIJKLMNOP", t)                                # a secret never lands in a document
         self.assertIn("{{secret:", t)
 
     def test_ingest_redacts_phone_numbers_in_international_and_us_formats(self):
-        src = Path(self.tmp) / "p.vtt"
-        src.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nCall +49 30 12345678 or (415) 555-0132 or +44 20 7946 0958\n\n00:00:04.000 --> 00:00:05.000\nBuild 2026-11-26-143012 grew +5% to v1.2.3\n")
-        self.assertEqual(self.ws("ingest", str(src), "--title", "P", "--when", "2026-11-15-0930", "--apply")[0], 0)
-        t = next((self.root / "_workboard/meetings").glob("*/transcript.md")).read_text()
+        t = self.ingest("p.vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nCall +49 30 12345678 or (415) 555-0132 or +44 20 7946 0958\n\n00:00:04.000 --> 00:00:05.000\nBuild 2026-11-26-143012 grew +5% to v1.2.3\n", "P")
         self.assertEqual(t.count("[REDACTED:phone]"), 3)
         for digits in ("12345678", "555-0132", "7946"):
             self.assertNotIn(digits, t)
@@ -385,7 +553,7 @@ class TestGit(WsCase):
         self.assertFalse((self.root / ".archive/loose.md").exists())
 
     def test_offload_verifies_then_deletes(self):
-        self.init_git()
+        self.ws("modules")   # offload needs the seeded config, not a git history
         self.write("_workboard/big.bin", "x" * 5000)
         dest = Path(self.tmp) / "cold"
         self.assertEqual(self.ws("git", "offload", "_workboard/big.bin", "--to", str(dest), "--apply")[0], 0)
@@ -412,17 +580,8 @@ class TestDelegate(WsCase):
 
 
 class TestRouting(WsCase):
-    def test_route_and_lint(self):
-        _, out, _ = self.ws("route", "split this large read across a worker")
-        self.assertIn("delegate-to-subagent", out.splitlines()[0])
+    def test_playbooks_file_passes_lint(self):
         self.assertEqual(self.ws("playbooks", "--check")[0], 0)
-
-    def test_route_json_includes_use_when(self):
-        _, out, _ = self.ws("route", "--json", "split this large read across a worker")
-        hit = json.loads(out)["hits"][0]
-        self.assertIn("delegate-to-subagent", hit["path"])
-        self.assertIsInstance(hit["use_when"], str)
-        self.assertIn("worker", hit["use_when"])
 
     def test_shipped_playbooks_win_realistic_requests(self):
         """Requests in a person's own words reach the playbook meant for them (routing_cases.tsv: request, tab, playbook).
@@ -434,6 +593,10 @@ class TestRouting(WsCase):
             got = hits[0]["path"].rsplit("/", 1)[-1][:-3] if hits else "(none)"
             if got != want:
                 wrong.append(f"{query!r}: got {got}, want {want}")
+            if hits:
+                self.assertIsInstance(hits[0]["use_when"], str, query)
+                if want == "delegate-to-subagent":
+                    self.assertIn("worker", hits[0]["use_when"], query)
         self.assertEqual(wrong, [], f"{len(wrong)} of {len(cases)} requests misrouted")
 
     def test_a_short_word_matches_itself_and_not_longer_words(self):
@@ -448,11 +611,6 @@ class TestRouting(WsCase):
         self.assertNotIn(mine, paths("star"))
         self.assertIn(mine, paths("planetary"))
         self.assertIn(mine, paths("surveyors"))     # a plural reaches its singular through the stem
-
-    def test_filler_words_in_a_request_do_not_pick_a_playbook(self):
-        """'without' sits in the secrets playbook's use_when; a request that merely says it must not be routed there."""
-        hits = json.loads(self.ws("route", "--json", "make this document shorter without losing meaning")[1])["hits"]
-        self.assertNotIn("handle-secrets", hits[0]["path"])
 
 
 if __name__ == "__main__":

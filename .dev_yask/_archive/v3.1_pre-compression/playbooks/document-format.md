@@ -6,9 +6,10 @@ description: "Documentation framework, Part III (Format): one home per fact, rol
 ---
 > Part III of the documentation framework. Start at `document-handling.md`.
 
-## Part III: Format
 
+## Part III: Format
 The rules for a project's record. Documents are a project's memory and the first thing a fresh session pays for in context; they stay useful only if each fact has one home.
+
 
 ### III.1 One home per fact
 
@@ -27,8 +28,8 @@ The rules for a project's record. Documents are a project's memory and the first
 
 A project may add labels (for example *binding*, *aspirational*, *working*, *steering*, *state*, *navigation*) and lists them in its map.
 
-### III.2 Roles and where a fact goes
 
+### III.2 Roles and where a fact goes
 Avoid unnecessary documents; a project omits the roles it does not need. A new fact goes to the role that receives it; one that fits two follows III.1.
 
 | Role | Holds | Receives |
@@ -47,6 +48,7 @@ A cross-project directive goes in the shared steering document.
 
 *Why:* a fixed home makes a fact findable by a fresh session with no memory of where you put it.
 
+
 ### III.3 History and dates
 
 - Dates and times appear only in the log, in the project's format, taken from the system clock and never typed by hand.
@@ -55,8 +57,8 @@ A cross-project directive goes in the shared steering document.
 
 *Why:* stale duplicates and dated banners mislead agents into treating old text as current.
 
-### III.4 Edit hygiene
 
+### III.4 Edit hygiene
 Length has no cap; hygiene is the standard: one home per fact, no stale or duplicated text, the right placement. Every time you edit a document:
 - [ ] Check who else is editing; keep a backup (version control or a backup folder); change the document in one read-modify-write step; do not restructure a document another session is editing.
 - [ ] **Curate as you add:** check whether older text is now superseded, finished or redundant, and remove or archive it in the same edit.
@@ -66,8 +68,8 @@ Length has no cap; hygiene is the standard: one home per fact, no stale or dupli
 - [ ] **Suggestions** (candidate tools, options) get a brief mention with the reason they might help, and are not evaluated until needed.
 - [ ] **Never write** a hand-typed timestamp, diary narration, tooling or documentation work in a run log, or a secret.
 
-### III.5 Writing and optimizing documents
 
+### III.5 Writing and optimizing documents
 **Purpose analysis.** Before writing or changing anything, understand:
 - **Reader and moment:** who reads it, and when (startup, on demand, once).
 - **What cognitive work** does the document enable, and **what decision or action** does it support?

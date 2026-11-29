@@ -25,8 +25,7 @@ def set_repo(path, repo):
 
 class TestLayers(WsCase):
     def seen(self, rel):
-        from wslib.repo import Repo
-        return Repo(str(self.root)).read(rel)     # what the tool reads: _steering/ first, then _steering/.yask/
+        return self.repo().read(rel)     # what the tool reads: _steering/ first, then _steering/.yask/
 
     def test_project_file_supersedes_the_shipped_one_by_path(self):
         shipped = self.read("_steering/.yask/playbooks/record-decision.md")
@@ -315,6 +314,10 @@ class TestUpdateCommit(WsCase):
     def last(self, fmt):
         return self.git("log", "-1", f"--format={fmt}").strip()
 
+    def assert_no_commit(self, out, reason, before):
+        self.assertIn(reason, out)
+        self.assertEqual(self.last("%H"), before)
+
     def update(self, src=None, *extra):
         return self.ws("update", "--from", str(src or self.src), "--apply", *extra)
 
@@ -341,17 +344,15 @@ class TestUpdateCommit(WsCase):
         before = self.last("%H")
         code, out, _ = self.update()
         self.assertEqual(code, 0)
-        self.assertIn("NOT committed: you are on feature", out)
-        self.assertEqual(self.last("%H"), before)
+        self.assert_no_commit(out, "NOT committed: you are on feature", before)
         self.assertEqual(self.read("_steering/.yask/VERSION").strip(), "9.0.0")      # the files are replaced, just left for you
 
     def test_your_uncommitted_work_in_the_touched_paths_stops_the_commit(self):
         with open(self.root / "AGENTS.md", "a") as f:
             f.write("\nA rule I was in the middle of adding.\n")
         before = self.last("%H")
-        code, out, _ = self.update()
-        self.assertIn("NOT committed: you had uncommitted changes in AGENTS.md", out)
-        self.assertEqual(self.last("%H"), before)
+        _, out, _ = self.update()
+        self.assert_no_commit(out, "NOT committed: you had uncommitted changes in AGENTS.md", before)
         self.assertIn("A rule I was in the middle of adding.", self.read("AGENTS.md"))
 
     def test_commit_can_be_turned_off_and_does_not_stall_the_next_update(self):
@@ -360,8 +361,7 @@ class TestUpdateCommit(WsCase):
         self.git("add", "-A")
         self.git("commit", "-qm", "config")
         before = self.last("%H")
-        self.assertIn("not committed", self.update()[1])
-        self.assertEqual(self.last("%H"), before)
+        self.assert_no_commit(self.update()[1], "not committed", before)
         self.assertIn("uncommitted changes", self.ws("update", "--from", str(self.src), "--apply")[2] or "uncommitted changes")
         self.git("add", "-A")
         self.git("commit", "-qm", "by hand")
@@ -424,31 +424,58 @@ class TestAutoUpdate(WsCase):
     def setUp(self):
         super().setUp()
         self.ws("modules")
-        self.src, self.dst = package(self.tmp)
-        z = Path(self.tmp) / "release"
-        shutil.make_archive(str(z), "zip", self.src)
-        self.blob = (Path(self.tmp) / "release.zip").read_bytes()
-        os.environ["YASK_AUTOUPDATE"] = "1"
-        os.environ.pop("CI", None)
-        os.environ["WS_NOW"] = "20261115T0900Z"
+        self._release = None
+        os.environ["YASK_AUTOUPDATE"] = "1"   # CI and WS_NOW are already set by WsCase.setUp
         self.cfg = self.root / "_steering/.yask/yask.yaml"
+
+    def release(self):
+        """Build the release zip only for tests that patch the update's download."""
+        if self._release is None:
+            self.src, self.dst = package(self.tmp)
+            z = Path(self.tmp) / "release"
+            shutil.make_archive(str(z), "zip", self.src)
+            self.blob = (Path(self.tmp) / "release.zip").read_bytes()
+            self._release = True
+        return self.src, self.dst, self.blob
 
     def configure(self, repo="acme/yask", auto=True, interval=24):
         set_repo(self.cfg, repo)
         t = self.cfg.read_text().replace("auto: true", f"auto: {str(auto).lower()}").replace("interval_hours: 24", f"interval_hours: {interval}")
         self.cfg.write_text(t)
 
-    def patched(self, version="9.0.0"):
+    def patches(self, version="9.0.0", blob=None):
         rel = {"version": version, "url": "https://example.invalid/yask.zip", "sha_url": None}
-        return mock.patch.object(update, "latest", return_value=rel), mock.patch.object(update, "http", return_value=self.blob)
+        return (mock.patch.object(update, "latest", return_value=rel),
+                mock.patch.object(update, "http", return_value=blob))
 
-    def test_nothing_happens_until_a_repo_is_set(self):
-        set_repo(self.cfg, "")
-        a, b = self.patched()
-        with a as latest, b:
-            self.assertEqual(self.ws("modules")[0], 0)
-            self.assertEqual(latest.call_count, 0)
-        self.assertNotEqual(self.read("_steering/.yask/VERSION").strip(), "9.0.0")
+    def patched(self, version="9.0.0"):
+        return self.patches(version, self.release()[2])
+
+    def test_updates_are_suppressed_without_a_repo_config_or_when_disabled(self):
+        cases = (
+            ("no repo", lambda: set_repo(self.cfg, ""),
+             lambda: self.assertNotEqual(self.read("_steering/.yask/VERSION").strip(), "9.0.0")),
+            ("no yask.yaml", lambda: (self.configure(), self.cfg.unlink(), self.assertFalse(update.settings(self.repo())["auto"])),
+             lambda: self.assertFalse(self.cfg.exists())),
+            ("auto off or CI", lambda: self.configure(auto=False), None),
+        )
+        for name, setup, check in cases:
+            with self.subTest(name=name):
+                self.cfg.write_text((TEMPLATE / "_steering/.yask/yask.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+                os.environ.pop("CI", None)
+                setup()
+                a, b = self.patches()   # update never runs, so no release zip is needed
+                with a as latest, b:
+                    self.assertEqual(self.ws("modules")[0], 0)
+                    self.assertEqual(latest.call_count, 0)
+                if check:
+                    check()
+                if name == "auto off or CI":
+                    self.cfg.write_text(self.cfg.read_text().replace("auto: false", "auto: true"))
+                    os.environ["CI"] = "1"
+                    with a as latest, b:
+                        self.ws("modules")
+                        self.assertEqual(latest.call_count, 0)
 
     def test_updates_silently_on_a_normal_command_once_a_repo_is_set(self):
         self.configure()
@@ -482,28 +509,6 @@ class TestAutoUpdate(WsCase):
         self.configure(repo="acme/yask", auto=False, interval=6)
         self.assertEqual(update.settings(self.repo()), {"auto": False, "repo": "acme/yask", "interval_hours": 6.0, "commit": True})
 
-    def test_without_yask_yaml_the_automatic_update_does_not_run(self):
-        self.configure()
-        self.cfg.unlink()
-        self.assertFalse(update.settings(self.repo())["auto"])
-        a, b = self.patched()
-        with a as latest, b:
-            self.assertEqual(self.ws("modules")[0], 0)
-            self.assertEqual(latest.call_count, 0)
-        self.assertFalse(self.cfg.exists())                                      # and nothing recreates it
-
-    def test_off_switches(self):
-        self.configure(auto=False)
-        a, b = self.patched()
-        with a as latest, b:
-            self.ws("modules")
-            self.assertEqual(latest.call_count, 0)
-        self.cfg.write_text(self.cfg.read_text().replace("auto: false", "auto: true"))
-        os.environ["CI"] = "1"
-        with a as latest, b:
-            self.ws("modules")
-            self.assertEqual(latest.call_count, 0)
-
     def test_a_checksum_mismatch_refuses_the_package(self):
         self.configure()
         rel = {"version": "9.0.0", "url": "https://example.invalid/yask.zip", "sha_url": "https://example.invalid/yask.zip.sha256"}
@@ -513,6 +518,7 @@ class TestAutoUpdate(WsCase):
 
     def test_tool_code_changes_make_the_command_run_again_on_the_new_code(self):
         self.configure()
+        self.release()
         (self.dst / "_toolstore/ws/README.md").write_text(self.read("_steering/.yask/_toolstore/ws/README.md") + "\nchanged\n")
         z = Path(self.tmp) / "release2"
         shutil.make_archive(str(z), "zip", self.src)
@@ -521,9 +527,6 @@ class TestAutoUpdate(WsCase):
         with mock.patch.object(update, "latest", return_value=rel), mock.patch.object(update, "http", return_value=blob):
             self.assertTrue(update.auto_update(self.repo()))
 
-    def repo(self):
-        from wslib.repo import Repo
-        return Repo(str(self.root))
 
 
 if __name__ == "__main__":

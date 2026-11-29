@@ -26,4 +26,4 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Run the tests
-        run: python3 .dev_yask/run_tests.py
+        run: python3 .dev_yask/scripts/run_tests.py -j 4

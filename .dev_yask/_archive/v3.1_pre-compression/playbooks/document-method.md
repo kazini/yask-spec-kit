@@ -6,12 +6,12 @@ description: "Documentation framework, Part II (Method): the thinking and docume
 ---
 > Part II of the documentation framework. Start at `document-handling.md`.
 
-## Part II: Method
 
+## Part II: Method
 How to proceed: loops and procedures. The reasons are in Part I.
 
-### II.1 Two loops
 
+### II.1 Two loops
 **The thinking loop** (each decision or response):
 1. **Surface** (what is asked?), **Functional** (what cognitive work is needed?), **Strategic** (what serves the deeper objective?), **Metacognitive** (how am I thinking about this?).
 2. Calibrate (I.4), then act.
@@ -26,8 +26,8 @@ How to proceed: loops and procedures. The reasons are in Part I.
 
 Exit when the change serves its purpose and verification passes; further polish is the optimization trap.
 
-### II.2 Procedures for change
 
+### II.2 Procedures for change
 **When something changes:** follow the document loop (II.1).
 
 **Priority** (a project may restate it): **high** is anything others depend on (decisions, interfaces, rules, broken links); **medium** is refinements and internals; **low** is examples, formatting and cross-references after reorganizing. Timelines (such as "within 48 hours") are project parameters, stated in `AGENTS.md` if wanted.
@@ -36,8 +36,8 @@ Exit when the change serves its purpose and verification passes; further polish 
 
 **Proposing a change** (a structure, mechanism, schema, flow or rule) states, in order: (1) **existing coverage**, cited as `file § section` after reading it in full, or what was searched; (2) **delta**: extends it, replaces it (and why), or is new; (3) **reason** and evidence; (4) **impact** on documents and components; (5) **open questions**. A proposal that corrects an earlier one says so. Unconfirmed proposals are marked *(proposal)* in the document that carries them and listed with the pending decisions.
 
-### II.3 Reading and writing literally
 
+### II.3 Reading and writing literally
 The documents are the whole record; the conversation they came from may no longer exist.
 
 1. **Read literally.** Read a document completely before you describe, extend, contradict or summarize it; headings, first lines and search hits are not reading. Say which documents you read in full and which you did not. *Why:* earlier sessions skimmed from headings and first lines and described documents wrongly.

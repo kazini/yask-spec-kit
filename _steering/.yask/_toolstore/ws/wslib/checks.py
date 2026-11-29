@@ -10,11 +10,16 @@ from . import gen, yamlsub
 from .index import Index, norm, fold, ID_REF
 from .orient import check_playbooks, decisions
 from .repo import match, read_fm, slug
+from . import people
+from .idsyntax import GrammarError, STAMP_RE, declared_ids, WORKLOG, expand_cite, grammar, id_tokens, maybe_item, parse_relations, stamp_problem, valid_status
 from .util import atomic_write, emit, now, parse_item, parse_stamp, stamp, table, ATTR
 
 TASK_ST = {"OPEN", "STARTED", "BLOCKED", "INCOMPLETE"}
+ITEM_FILES = ("tasks.md", "_workboard/open-items.md")      # the two files whose "- " lines the tools read as items
 KINDS = {"raw", "working", "canon", "personal", "generated", "steering"}
 ITEM_TYPES = {"question", "decision", "risk", "assumption", "waiting"}
+LEVEL = ("xlo", "lo", "mid", "hi", "xhi", "0", "1", "2", "3", "4", "5")   # pri/ext/sev: one scale; numbers are the same scale
+LEVEL_RANK = {"xhi": 0, "5": 0, "hi": 1, "4": 1, "mid": 2, "3": 2, "lo": 3, "2": 3, "xlo": 4, "1": 4, "0": 5}
 DEC_ST = {"proposed", "accepted", "deferred", "rejected", "withdrawn", "replaced"}
 DEC_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-\d{4}-[0-9a-f]{4}-[a-z0-9-]+$")
 LOGLINE = re.compile(r"^- (\d{8}T\d{4}Z) @([\w-]+)(\+agent)? \((\w+)\): (.*?)(?: \{([0-9a-f]{4})\})?$")
@@ -50,9 +55,153 @@ def task_lines(repo, rel):
     out = []
     if repo.exists(rel):
         for n, ln in enumerate(repo.read(rel).split("\n"), 1):
-            if ln.startswith("- ") and "{#" in ln:
+            if ln.startswith("- ") and maybe_item(ln):
                 out.append((n, ln))
     return out
+
+
+def known_ids(repo, defs):
+    """Ids the workspace can resolve a cite to: every declaration (archive included), plus any id a log line ever mentioned, since
+    a finished item leaves only its log lines behind until the completion records of [t-639a] exist."""
+    known = set(defs)
+    for f in repo.md_files(include_archive=True):
+        if not f.startswith("_steering/"):
+            known.update(declared_ids(repo.read(f)))
+    for f in log_files(repo):
+        if "/log/" in f:
+            known.update(ID_REF.findall(repo.read(f)))
+    return known
+
+
+def _full(g, tok, kind):
+    """A bare core read in the file of kind `kind` is that kind's id; anything else is left as written."""
+    return f"{kind}-{tok}" if kind and g.core_re.fullmatch(tok) and not g.id_re.fullmatch(tok) else tok
+
+
+def _line_relations(g, attrs, kind):
+    """The ids an item line itself lists under requires/required_by/intersects (any configured spelling), for the write-each-once check."""
+    out = {"requires": set(), "required_by": set(), "intersects": set()}
+    for k, v in attrs.items():
+        canon = g.rel_keys.get(k)
+        if canon in out and v:
+            out[canon].update(id_tokens(v, kind))
+    return out
+
+
+def _touch_problem(p):
+    """True for a touching entry that names a symbol or a line range; `path#section` is allowed."""
+    path, _, sec = p.partition("#")
+    return bool(re.search(r"[()]", path) or re.search(r":\d+(?:-\d+)?$", path) or (sec and re.fullmatch(r"L?\d+(?:-L?\d+)?", sec)))
+
+
+_STRAY_LABEL = re.compile(r"^<([^<>\s]{1,12})>")
+
+
+def _label_notes(g, f, it):
+    """Notes for label-shaped text that opens an item's free text but is no configured label, so it reads as text: `<WIP>`,
+    or the retired `<P>` / `<C>`. Lowercase words such as `<name>` are placeholders, not labels. An `st=` value no tool reads
+    is noted too (`tasks.md` gets its own error). Nothing is rewritten."""
+    out = []
+    m = _STRAY_LABEL.match(it.body or "")
+    if m and m.group(1) == m.group(1).upper() and not STAMP_RE.fullmatch(m.group(1)):
+        t = m.group(1)
+        if t in ("P", "C"):
+            out.append(f"{it[1]}: <{t}> is a retired status label and reads as text; write <st=PENDING>, S or D instead")
+        else:
+            known = ", ".join(sorted(g.started | g.done))
+            out.append(f"{it[1]}: <{t}> is not a configured status label, so it reads as text (configured: {known}; or st=..., n/m, n%)")
+    st = it[2].get("st")
+    if st and f != "tasks.md" and not valid_status(st):
+        out.append(f"{it[1]}: st={st} is not a state the tools read (a word state, PENDING, DONE, n/m or n%)")
+    return out
+
+
+def item_syntax_findings(repo, defs):
+    """Work-log cites and the `requires=[...]` / `required_by=[...]` / `intersects=[...]` / `touching=<...>` relations under an
+    item, with the older `:` spellings still readable. Findings are warnings: a cite that resolves to nothing, a bracket that is
+    not a valid id list, a timestamp label that is not UTC date or minute, an id written in both dependency lists or on the item
+    line and a sub-line, an item that requires itself, and a touching path with a symbol or a line range. Nothing is rewritten."""
+    g = grammar()
+    known = known_ids(repo, defs)
+    cores = {g.split(i)[1] for i in known}
+    F = []
+
+    def resolved(tok):
+        return tok in known or (g.core_re.fullmatch(tok) is not None and tok in cores)
+
+    for f in repo.md_files(include_archive=False):
+        if f.startswith("_steering/"):
+            continue
+        cur, fenced = None, False
+        for n, ln in enumerate(repo.read(f).split("\n"), 1):
+            if ln.lstrip().startswith("```"):
+                fenced, cur = not fenced, None
+                continue
+            if fenced:
+                continue
+            w = WORKLOG.match(ln)
+            if w:
+                cur = None
+                ids = w.group("ids")
+                try:
+                    toks = expand_cite(ids)
+                except GrammarError as e:
+                    F.append(finding("warn", "cite", f, f"work-log bracket [{ids}]: {e}", n))
+                    toks = []
+                p = stamp_problem(w.group("label"))
+                if p:
+                    F.append(finding("warn", "cite", f, f"work-log line: {p}", n))
+                F += [finding("warn", "cite", f, f"[{ids}] cites {t}, which names no item in the workspace (a typo, or an item that left no trace)", n) for t in toks if not resolved(t)]
+                continue
+            if ln.startswith("- "):
+                it = parse_item(ln)
+                if it:
+                    kind = it[1][0] if g.id_re.fullmatch(it[1]) else None
+                    F += [finding("info", "label-token", f, m_, n) for m_ in _label_notes(g, f, it)]
+                    line = _line_relations(g, it[2], kind)
+                    cur = {"id": it[1], "attrs": it[2], "kind": kind, "line": line, "requires": set(line["requires"]),
+                           "required_by": set(line["required_by"]), "intersects": set(line["intersects"]),
+                           "touching": False, "reported": set()}
+                else:
+                    cur = None
+                continue
+            if not ln.strip():
+                cur = None
+                continue
+            if cur is None or ln[:1] not in " \t":
+                continue
+            try:
+                parsed = parse_relations(ln)
+            except GrammarError as e:
+                F.append(finding("warn", "cite", f, f"{cur['id']}: {e}", n))
+                continue
+            if not parsed:
+                continue
+            for r in parsed[0]:
+                if r.key == "touching" and r.kind == "labels":
+                    if cur["touching"] or any(g.rel_keys.get(k) == "touching" for k in cur["attrs"]):
+                        F.append(finding("warn", "cite", f, f"{cur['id']}: touching is written twice (item line and relation line, or two relation lines): keep one", n))
+                    cur["touching"] = True
+                    F += [finding("warn", "cite", f, f"{cur['id']}: touching names paths, folders or path#section only, so `{p}` (a symbol or line range) is not allowed", n)
+                          for p in r.values if _touch_problem(p)]
+                    continue
+                if r.kind != "ids":
+                    continue                       # content labels under requires=/intersects= are not ids, so nothing to resolve
+                vals = [_full(g, t, cur["kind"]) for t in r.values]
+                F += [finding("warn", "cite", f, f"{cur['id']}: {r.spelled}= cites {t}, which names no item in the workspace", n) for t in vals if not resolved(t)]
+                if cur["id"] in vals:
+                    F.append(finding("warn", "cite", f, f"{cur['id']} lists itself in {r.spelled}=", n))
+                if r.key not in ("requires", "required_by", "intersects"):
+                    continue
+                again = set(vals) & cur["line"][r.key]
+                if again:
+                    F.append(finding("warn", "cite", f, f"{cur['id']}: {', '.join(sorted(again))} is in the {r.key}= attribute on the item line and in a relation line: write each dependency once", n))
+                cur[r.key].update(vals)
+                both = (cur["requires"] & cur["intersects"]) - cur["reported"]
+                if both:
+                    cur["reported"] |= both
+                    F.append(finding("warn", "cite", f, f"{cur['id']}: {', '.join(sorted(both))} is in both requires= and intersects=; intersects= already implies requires=", n))
+    return F
 
 
 def resolves(repo, ref, wherepaths):
@@ -177,29 +326,73 @@ def _findings(repo, ix):
             F.append(finding("error", "decision", d["path"], f"status must be one of {sorted(DEC_ST)}"))
         if d["status"] == "accepted" and not d["decider"]:
             F.append(finding("error", "decision", d["path"], "accepted decision needs a decider"))
-        ppl = {slug(str(x)) for x in cfg.get("people") or []}
-        if d["status"] == "accepted" and d["decider"] and ppl and slug(str(d["decider"]).lstrip("@")) not in ppl:
-            F.append(finding("warn", "decision", d["path"], f"decider {d['decider']} is not in `people:` in config.yaml"))
+        if d["status"] == "accepted" and d["decider"]:
+            problem = people.name_problem(repo, d["decider"], "decider")
+            if problem:
+                F.append(finding("warn", problem[0], d["path"], problem[1]))
         if d["supersedes"] and str(d["supersedes"]) not in names:
             F.append(finding("error", "decision", d["path"], f"supersedes unknown decision: {d['supersedes']}"))
         if d["governing"] and d["status"] != "accepted":
             F.append(finding("warn", "decision", d["path"], "governing decision is not accepted"))
     # ids and labels
+    g = grammar()
     defs = defaultdict(list)
     for f in repo.md_files(include_archive=False):
         if f.startswith("_steering/"):
             continue
+        want = "t" if f == "tasks.md" else "o"
+        fenced = False
         for n_, ln in enumerate(repo.read(f).split("\n"), 1):
-            if "{#" not in ln:
-                continue
-            m = re.search(r"\{#([tolrm]-[0-9a-f]{4})\b", ln)
-            if m and not ln.startswith("    "):
-                defs[m.group(1)].append((f, n_))
+            if ln.lstrip().startswith("```"):
+                fenced = not fenced
+            code = ln.startswith("    ")
+            here = set()
+            if not code and not fenced and not WORKLOG.match(ln):      # a leading id declares; a work-log line only cites
+                lm = g.lead_id.match(ln)
+                if lm:
+                    here.add(lm.group(1))
+            if "{#" in ln:
+                m = g.label.search(ln)
+                if m and not code:
+                    here.add(m.group(1))
+            for iid in here:
+                defs[iid].append((f, n_))
             if ln.startswith("- ") and "{#" in ln and not ATTR.search(ln):
-                F.append(finding("warn", "label-syntax", f, "attribute block is malformed (trailing {#id key=value}, no spaces in values)", n_))
+                mt = re.search(r"\{#([^\s}]*)", ln)
+                tok = mt.group(1) if mt else ""
+                if g.id_re.fullmatch(tok):
+                    msg = "attribute block is malformed (trailing {#id key=value}, no spaces in values)"
+                else:      # a hand-picked id the grammar does not accept: the tools cannot see the item
+                    msg = f"id {tok} is not one lowercase letter, a dash and 4 hex, so the tools cannot see this item: mint one with ws id (ws task add writes the whole line)"
+                F.append(finding("warn", "label-syntax", f, msg, n_))
+                continue
+            if ln.startswith("- [") and not code and not fenced and not parse_item(ln, want if f in ITEM_FILES else None) and not WORKLOG.match(ln):
+                inner = ln[3:].split("]", 1)[0]
+                first = inner.split()[0] if inner.split() else ""
+                head = first.split("/")[0]
+                if re.fullmatch(g.minted_src, head):
+                    if "/" in first:
+                        F.append(finding("warn", "label-syntax", f, "an item declaration keeps one id: a bracket with several ids is a work-log cite and needs <timestamp>: right after it", n_))
+                    else:
+                        F.append(finding("warn", "label-syntax", f, "nothing but the id goes in [id]; write labels and attributes after the bracket (older [id key=value] lines stay readable)", n_))
+                continue
+            it = parse_item(ln, want) if f in ITEM_FILES and ln.startswith("- ") and maybe_item(ln) else None
+            if it and it[1][0] != want:
+                F.append(finding("warn", "label-syntax", f, f"id {it[1]} starts with '{it[1][0]}', but items in this file use {want}- ids: the tools skip it", n_))
+            elif f in ITEM_FILES and re.match(r"^\s{0,3}(?:[*+>]|\d+[.)])\s", ln) and (ATTR.search(ln) or re.match(r"^\s{0,3}(?:[*+>]|\d+[.)])\s+\[" + g.id_src + r"(?:\s+[\w-]+=[^\s\]]+)*\]", ln)):
+                F.append(finding("warn", "label-syntax", f, f"item starts with '{ln.lstrip().split(' ', 1)[0]}', not '- ': the tools only read '- ' lines, so this item is invisible to ws start and ws task", n_))
+    for rel, head, kind, how in (("tasks.md", "## Tasks", "t", "ws task add, or start the line with [t-xxxx]; add <st=...> or for=@name only when needed"),
+                                 ("_workboard/open-items.md", "## Open", "o", "ws id o, or start the line with [o-xxxx] type=question; add for=@name only for a specific addressee")):
+        under = False
+        for n_, ln in enumerate(repo.read(rel).split("\n"), 1) if repo.exists(rel) else []:
+            if ln.startswith("## "):
+                under = ln.strip() == head
+            elif under and ln.startswith("- ") and "{#" not in ln and ln[2:].strip() and not parse_item(ln, kind) and not WORKLOG.match(ln):
+                F.append(finding("info", "unlabelled-item", rel, f"line has no id label, so the tools do not track it (it is left as written; to track it: {how})", n_))
     for i, where in defs.items():
         if len(where) > 1 and not (i.endswith("-0000")):
             F.append(finding("error", "duplicate-id", where[0][0], f"id {i} defined {len(where)} times"))
+    F += item_syntax_findings(repo, defs)
     lids = defaultdict(list)
     for f in log_files(repo):
         if "/log/" in f:
@@ -213,15 +406,19 @@ def _findings(repo, ix):
     stale_h = float((cfg.get("tasks") or {}).get("stale_started_hours", 24))
     mentions = last_log_mentions(repo)
     for n_, ln in task_lines(repo, "tasks.md"):
-        it = parse_item(ln)
+        it = parse_item(ln, "t")
         if not it:
             continue
         text, iid, at = it
         if not iid.startswith("t-"):
             continue
         st = at.get("st", "OPEN")
-        if st not in TASK_ST:
-            F.append(finding("error", "task", "tasks.md", f"{iid}: st must be one of {sorted(TASK_ST)}", n_))
+        if at.get("for"):
+            problem = people.name_problem(repo, at["for"], f"{iid} for=")
+            if problem:
+                F.append(finding("warn", problem[0], "tasks.md", problem[1], n_))
+        if not valid_status(st):
+            F.append(finding("error", "task", "tasks.md", f"{iid}: st must be a command state, PENDING, DONE or n/m / n%", n_))
         if st == "BLOCKED" and not at.get("reason"):
             F.append(finding("error", "task", "tasks.md", f"{iid}: BLOCKED needs reason=", n_))
         r = at.get("reason", "")
@@ -232,9 +429,13 @@ def _findings(repo, ix):
             if t is None or now() - t > timedelta(hours=stale_h):
                 F.append(finding("warn", "stale-started", "tasks.md", f"{iid} is STARTED with no log line for {int(stale_h)}h: continue it or mark it INCOMPLETE", n_))
     for n_, ln in task_lines(repo, "_workboard/open-items.md"):
-        it = parse_item(ln)
+        it = parse_item(ln, "o")
         if it and it[1].startswith("o-") and it[2].get("type") not in ITEM_TYPES:
             F.append(finding("error", "open-item", "_workboard/open-items.md", f"{it[1]}: type must be one of {sorted(ITEM_TYPES)}", n_))
+        if it and it[2].get("for"):
+            problem = people.name_problem(repo, it[2]["for"], f"{it[1]} for=")
+            if problem:
+                F.append(finding("warn", problem[0], "_workboard/open-items.md", problem[1], n_))
     # logs
     for f in log_files(repo):
         if "/log/" in f:
@@ -247,6 +448,7 @@ def _findings(repo, ix):
     for p, s, m in check_playbooks(repo)[1]:
         F.append(finding(s, "playbook", p, m))
     F += module_checks(repo)
+    F += [finding(sev, code, path, msg, line) for sev, code, path, line, msg in repo.config_findings]
     from . import folders, hygiene, secrets, steering
     F += hygiene.findings(repo, md) + folders.folder_findings(repo) + steering.steering_findings(repo) + secrets.tracked_findings(repo)
     # secrets
@@ -412,10 +614,10 @@ def cmd_insight(repo, a):
     stale_days = int((repo.config.get("thresholds") or {}).get("open_item_stale_days", 30))
     t0 = now()
     for n_, ln in task_lines(repo, "_workboard/open-items.md"):
-        it = parse_item(ln)
+        it = parse_item(ln, "o")
         if not it or it[1] == "o-0000":
             continue
-        rc, out, _ = repo.git("log", "--format=%cI", "--reverse", f"-S{{#{it[1]}", "--", "_workboard/open-items.md")
+        rc, out, _ = repo.git("log", "--format=%cI", "--reverse", f"-S{it[1]}", "--", "_workboard/open-items.md")
         first = out.strip().splitlines()[0] if rc == 0 and out.strip() else ""
         if first:
             from datetime import datetime
@@ -443,7 +645,53 @@ def cmd_insight(repo, a):
 
 # ---- module checks --------------------------------------------------------------
 REQ_H = re.compile(r"^###\s+([A-Z][A-Z0-9]*)-(\d+)\b")
-AXIOM = re.compile(r"^\s*(A\d+)\s+(invariant|principle)\b(.*)$")
+PREF = r"[A-Z][A-Z0-9]*-\d+(?:\.\d+)?"
+PREF_RE = re.compile(PREF)
+LEAD_ATTRS = r"(?:\s+[\w-]+=[^\s\]]+)*"
+
+
+def minted():
+    """The configured minted id shape (`[a-z]-[0-9a-f]{4}` by default): what a requirement, criterion or axiom carries in these checks."""
+    return grammar().minted_src
+
+
+def id_re():
+    return re.compile(rf"(?:{minted()})|(?:{PREF})")
+
+
+# An id is explicit and never a list position. Two spellings, both named in conventions.md: minted (`ws id c`, written leading as
+# [c-1a2b], or as the older trailing {#c-1a2b} label; never sequential so two branches cannot collide) and component-prefixed (SY-1,
+# SY-1.2). The checker treats an id as an opaque token and resolves it by exact match against every component's ids; a bare 4-hex
+# core resolves when a declared id has that core, and a written kind prefix must match the declared id.
+def axiom_re():
+    """An axiom line: `[a-1a2b] invariant: ...`, `A1 invariant: ...`, or `invariant: ... {#a-1a2b}`; an axiom needs one of the three ids."""
+    return re.compile(r"^\s*(?:[-*]\s+)?(?:(?:\[(?P<lid>" + minted() + r")" + LEAD_ATTRS + r"\]|(?P<aid>A\d+))\s+)?(?P<kind>invariant|principle)\b(?P<rest>.*)$")
+
+
+def minted_head(ln):
+    """The minted id a `###` requirement heading carries, leading (`### [q-1a2b] Title`) or trailing (`### Title {#q-1a2b}`), else None."""
+    m = re.match(r"^###\s+\[(" + minted() + r")" + LEAD_ATTRS + r"\]", ln) or re.match(r"^###\s+.*\{#(" + minted() + r")(?:\s+[\w-]+=[^\s}]+)*\}\s*$", ln)
+    return m.group(1) if m else None
+
+
+def cite_tokens(tok):
+    """A cite bracket entry as full tokens: `c-1a2b/3d4e` expands (first token's prefix inherited), anything else stays one token."""
+    if "/" in tok:
+        try:
+            return expand_cite(tok)
+        except GrammarError:
+            pass
+    return [tok]
+
+
+LIST_ITEM = re.compile(r"^(\s*)([-*]|\d+\.)\s+(.*)$")
+CRIT_PID = re.compile(r"`?([A-Z][A-Z0-9]*-\d+\.\d+)`?(?=[\s:,;\u2014\u2013]|$)")                  # a prefixed criterion id opening the item text
+ID_LIKE = re.compile(r"[A-Za-z][A-Za-z0-9]*-[\w.]*\d[\w.]*|\d+(?:\.\w*)+")                         # looks like an id but may be malformed
+
+
+def table_id():
+    """Ids inside a decision-table cell: minted, prefixed, an axiom A1, or a bare number (which is reported, never accepted)."""
+    return re.compile(rf"(?<![\w.-])(?:{minted()}|{PREF}|A\d+|\d+(?:\.\d+)?)(?![\w-]|\.\d)")
 
 
 def component_docs(repo):
@@ -455,30 +703,50 @@ CHECK_REF = re.compile(r"→\s*([A-Za-z_]\w*)")
 OBSERVABLE = re.compile(r"[<>=!]=?|\(|\w\.\w|\b(?:and|or|not|for all|exists)\b|\d")
 
 
+def req_key(ln, in_req):
+    """The id of the requirement a ### heading introduces (SY-1, or a minted [q-1a2b] / {#q-1a2b} id inside ## Requirements), else None."""
+    m = REQ_H.match(ln)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}"
+    return minted_head(ln) if in_req else None
+
+
 def criteria_blocks(body, off):
-    """[(requirement key, criterion number, line, text)] for the numbered criteria under each requirement heading. A criterion runs over
-    the indented or bulleted lines that follow it, up to a blank line, the next number or a heading."""
-    out, in_req, key, cur = [], False, None, None
+    """[(requirement key, id or None, line, text)] for the list items under each requirement heading that are criteria: an item with an
+    explicit id (a prefixed `SY-1.1` opening its text, a leading minted `[c-1a2b]`, or a trailing {#c-1a2b} label on any of its lines), or a numbered item, which has
+    none (id None: a list position is not an id). An item runs over the more indented lines that follow it. Bullets without an id are
+    notes, not criteria."""
+    items, in_req, key, cur = [], False, None, None
     for n, ln in enumerate(body.split("\n"), 1 + off):
         if ln.startswith("## "):
             in_req, key, cur = ln.strip() == "## Requirements", None, None
             continue
-        m = REQ_H.match(ln)
-        if m:
-            key, cur = f"{m.group(1)}-{m.group(2)}", None
+        k = req_key(ln, in_req)
+        if k:
+            key, cur = k, None
             continue
         if ln.startswith("###"):
             key, cur = None, None
             continue
-        c = re.match(r"^\s*(\d+)\.\s", ln)
-        if c and in_req and key:
-            cur = [key, int(c.group(1)), n, ln]
-            out.append(cur)
-        elif cur and ln.strip() and (ln[:1] in " \t" or ln.lstrip()[:1] in "-*"):
-            cur[3] += "\n" + ln
+        m = LIST_ITEM.match(ln)
+        if m and key and in_req and not (cur and len(m.group(1)) > cur["indent"]):
+            cur = {"key": key, "line": n, "indent": len(m.group(1)), "numbered": m.group(2)[0].isdigit(), "text": ln}
+            items.append(cur)
+        elif cur and ln.strip() and ln[:1] in " \t":
+            cur["text"] += "\n" + ln
         else:
             cur = None
-    return [tuple(x) for x in out]
+    out = []
+    for it in items:
+        lines = it["text"].split("\n")
+        first = LIST_ITEM.match(lines[0]).group(3)
+        e = CRIT_PID.match(first)
+        lead = re.match(r"\[(" + minted() + r")" + LEAD_ATTRS + r"\]", first)
+        a = next((x for x in map(ATTR.search, lines) if x), None)
+        cid = e.group(1) if e else (lead.group(1) if lead else (a.group(1) if a else None))
+        if cid or it["numbered"]:
+            out.append((it["key"], cid, it["line"], it["text"]))
+    return out
 
 
 def term_findings(repo, terms, texts):
@@ -493,75 +761,148 @@ def term_findings(repo, terms, texts):
     return F
 
 
+def trace_problem(tok, axioms, glob):
+    """None when tok names an id that exists. Otherwise ("unresolved", why), or ("malformed", None) for a token that looks like an id and
+    fits no spelling. axioms is this component's own A1.. ids; glob["ids"] holds every component's requirement, criterion and minted
+    axiom ids, so a cite can name another component whatever the file order. A number is never an id."""
+    if tok in glob["ids"] or (grammar().core_re.fullmatch(tok) and tok in glob.get("cores", ())):
+        return None
+    if re.fullmatch(r"A\d+", tok):
+        return None if tok in axioms else ("unresolved", "names no axiom")
+    if id_re().fullmatch(tok):
+        return ("unresolved", "names no requirement, criterion or axiom")
+    if re.fullmatch(r"\d+(?:\.\d+)?", tok):
+        return ("unresolved", "is a number, and a list position is not an id: cite the id of the requirement, criterion or axiom")
+    return ("malformed", None) if ID_LIKE.fullmatch(tok) else None
+
+
+def table_cells(ln):
+    return [c.strip() for c in ln.strip().strip("|").split("|")]
+
+
+def decision_table_findings(f, body, off, binding, axioms, glob):
+    """A table with a req column is a decision table: each row cites a requirement or criterion that exists, or says impossible."""
+    F, lines, fenced, sev = [], body.split("\n"), False, "error" if binding else "warn"
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        if ln.lstrip().startswith("```"):
+            fenced = not fenced
+        head = table_cells(ln) if not fenced and ln.lstrip().startswith("|") else None
+        sep = lines[i + 1] if i + 1 < len(lines) else ""
+        if head and re.fullmatch(r"\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*", sep) and "req" in [h.lower() for h in head]:
+            col = [h.lower() for h in head].index("req")
+            i += 2
+            while i < len(lines) and lines[i].lstrip().startswith("|"):
+                cells = table_cells(lines[i])
+                cell, n = (cells[col] if col < len(cells) else ""), i + 1 + off
+                if not cell.lower().startswith("impossible"):
+                    toks = [t for c in table_id().findall(cell) for t in cite_tokens(c)]
+                    if not toks:
+                        F.append(finding(sev, "software", f, "decision table row has no requirement and is not marked impossible: cite a criterion id or say impossible", n))
+                    for tok in toks:
+                        p = trace_problem(tok, axioms, glob)
+                        if p:
+                            F.append(finding(sev, "software", f, f"decision table row cites {tok}, which {p[1]}", n))
+                i += 1
+            continue
+        i += 1
+    return F
+
+
 def software_checks(repo):
     F = []
-    ids_all, unapproved, terms, texts, named = {}, {}, {}, [], []
+    unapproved, terms, texts, named, docs = {}, {}, [], [], []
+    glob = {"ids": set()}
     for f in component_docs(repo):
         text = repo.read(f)
         fm, body, off = read_fm(text)
         texts.append((body, off))
         binding = fm.get("status") == "approved" and bool(fm.get("approved_by"))
-        reqs, axioms, criteria, cur = {}, {}, defaultdict(set), None
-        in_req = False
+        if fm.get("approved_by"):
+            problem = people.name_problem(repo, fm["approved_by"], f"{f} approved_by")
+            if problem:
+                where = next((n for n, ln in enumerate(text.splitlines(), 1) if "approved_by" in ln), 1)
+                F.append(finding("warn", problem[0], f, problem[1], where))
+        reqs, axioms, crits, in_req = {}, {}, [], False
         for n, ln in enumerate(body.split("\n"), 1 + off):
             if ln.startswith("## "):
                 in_req = ln.strip() == "## Requirements"
-            m = REQ_H.match(ln)
-            if m:
-                key = f"{m.group(1)}-{m.group(2)}"
+            key = req_key(ln, in_req)
+            if key:
                 if key in reqs:
                     F.append(finding("error", "software", f, f"requirement id {key} appears twice", n))
                 reqs[key] = n
-                cur = int(m.group(2))
-                ids_all[key] = f
+                glob["ids"].add(key)
                 continue
-            if ln.startswith("###") or (ln.startswith("## ") and ln.strip() != "## Requirements"):
-                cur = None
-            c = re.match(r"^\s*(\d+)\.\s", ln)
-            if c and cur is not None and in_req:
-                criteria[cur].add(int(c.group(1)))
             t = TERM.match(ln) if in_req and not reqs else None
             if t:
                 if t.group(1) in terms:
                     F.append(finding("error", "software", f, f"term {t.group(1)} is defined twice (also {terms[t.group(1)][0]}:{terms[t.group(1)][1]}): define it once, in the owning component, and cite it elsewhere", n))
                 else:
                     terms[t.group(1)] = (f, n, t.group(2))
-            a = AXIOM.match(ln)
-            if a:
-                if a.group(1) in axioms:
-                    F.append(finding("error", "software", f, f"axiom {a.group(1)} appears twice", n))
-                axioms[a.group(1)] = n
-                if a.group(2) == "invariant" and not re.search(r"→\s*\w+", a.group(3)):
-                    F.append(finding("error", "software", f, f"invariant {a.group(1)} names no check (→ name)", n))
-                named += [(f, n, x, a.group(1)) for x in CHECK_REF.findall(a.group(3))]
-        nums = {int(k.split("-")[1]) for k in reqs}
-        for key, num, n, block in criteria_blocks(body, off):
+            a = axiom_re().match(ln)
+            lab = ATTR.search(ln) if a else None
+            aid = a and (a.group("aid") or a.group("lid") or (lab.group(1) if lab else None))
+            if aid:
+                if aid in axioms:
+                    F.append(finding("error", "software", f, f"axiom {aid} appears twice", n))
+                axioms[aid] = n
+                if not a.group("aid"):
+                    glob["ids"].add(aid)
+                if a.group("kind") == "invariant" and not re.search(r"→\s*\w+", a.group("rest")):
+                    F.append(finding("error", "software", f, f"invariant {aid} names no check (→ name)", n))
+                named += [(f, n, x, aid) for x in CHECK_REF.findall(a.group("rest"))]
+        sev = "error" if binding else "warn"
+        for key, cid, n, block in criteria_blocks(body, off):
+            if cid is None:
+                F.append(finding(sev, "software", f, "numbered criterion has no id: a list position is not an id; give it one (ws id c, or a prefixed id such as SY-1.1) and cite that", n))
+                continue
+            if PREF_RE.fullmatch(cid) and cid in crits:      # minted ids are checked workspace-wide by duplicate-id
+                F.append(finding("error", "software", f, f"criterion id {cid} appears twice", n))
+            elif PREF_RE.fullmatch(cid) and PREF_RE.fullmatch(key) and cid.rsplit(".", 1)[0] != key:
+                F.append(finding("error", "software", f, f"criterion {cid} sits under requirement {key}: a prefixed criterion id starts with its requirement's id", n))
+            crits.append(cid)
+            glob["ids"].add(cid)
             refs = CHECK_REF.findall(block)
             if not refs:
-                F.append(finding("error" if binding else "warn", "software", f, f"criterion {key}.{num} names no check (→ name on its line): say how it is verified", n))
-            named += [(f, n, x, f"{key}.{num}") for x in refs]
-        design = body.split("## Design", 1)[1].split("\n## ", 1)[0] if "## Design" in body else ""
-        for br in re.findall(r"\[([^\]\n]+)\]", design):
-            for tok in [x.strip() for x in br.split(",")]:
-                if re.fullmatch(r"\d+(\.\d+)?", tok):
-                    n_, _, c_ = tok.partition(".")
-                    if int(n_) not in nums or (c_ and int(c_) not in criteria.get(int(n_), set())):
-                        F.append(finding("error", "software", f, f"trace reference [{tok}] matches no requirement criterion"))
-                elif re.fullmatch(r"A\d+", tok) and tok not in axioms:
-                    F.append(finding("error", "software", f, f"trace reference [{tok}] matches no axiom"))
+                F.append(finding(sev, "software", f, f"criterion {cid} names no check (→ name on its line): say how it is verified", n))
+            named += [(f, n, x, cid) for x in refs]
+        design, in_design = [], False
+        for n, ln in enumerate(body.split("\n"), 1 + off):
+            if ln.startswith("## "):
+                in_design = ln.startswith("## Design")
+            elif in_design:
+                design.append((n, ln))
+        docs.append((f, axioms, binding, design, body, off))
         if fm.get("status") != "approved" or not fm.get("approved_by"):
-            for k in reqs:
+            for k in [*reqs, *crits]:
                 unapproved[k] = f
+    glob["cores"] = {grammar().split(i)[1] for i in glob["ids"]}
+    for f, axioms, binding, design, body, off in docs:      # second pass: every component's ids are known, so file order does not matter
+        for n, ln in design:
+            for br in re.findall(r"\[([^\]\n]+)\]", ln):
+                for entry in [x.strip() for x in br.split(",")]:
+                    for tok in cite_tokens(entry):
+                        p = trace_problem(tok, axioms, glob)
+                        if p and p[0] == "unresolved":
+                            F.append(finding("error", "software", f, f"trace reference [{tok}] {p[1]}", n))
+                        elif p:
+                            F.append(finding("warn", "software", f, f"[{tok}] looks like a trace reference but is not a valid id (a minted c-1a2b, a prefixed SY-1.2, or A1): fix it or drop the brackets", n))
+        F += decision_table_findings(f, body, off, binding, axioms, glob)
     if unapproved and repo.exists("tasks.md"):
         for n, ln in enumerate(repo.read("tasks.md").split("\n"), 1):
-            for k, f in unapproved.items():
-                if re.search(rf"\b{re.escape(k)}\b", ln):
-                    F.append(finding("error", "software", "tasks.md", f"task cites {k} but {f} is not approved (status: approved and approved_by)", n))
+            hit = {}
+            for k, f in unapproved.items():      # one finding per component and line: the longest id cited (SY-1.1 also contains SY-1)
+                if re.search(rf"(?<![\w.-]){re.escape(k)}(?![\w-]|\.\d)", ln) and len(k) > len(hit.get(f, "")):
+                    hit[f] = k
+            for f, k in hit.items():
+                F.append(finding("error", "software", "tasks.md", f"task cites {k} but {f} is not approved (status: approved and approved_by)", n))
     if repo.exists("_workboard/stages"):
         for f in repo.walk((".md",), under="_workboard/stages"):
             for n, ln in enumerate(repo.read(f).split("\n"), 1):
-                for m in re.finditer(r"validates\s+([A-Z][A-Z0-9]*-\d+(?:\.\d+)?)", ln):
-                    if m.group(1).split(".")[0] not in ids_all:
+                for m in re.finditer(rf"validates\s+\[?({minted()}|{PREF})(?![\w-]|\.\d)", ln):
+                    if m.group(1) not in glob["ids"]:
                         F.append(finding("error", "software", f, f"validates {m.group(1)}, which no component defines", n))
     F += term_findings(repo, terms, texts)
     code = repo.code_files()

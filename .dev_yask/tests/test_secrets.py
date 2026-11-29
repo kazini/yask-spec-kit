@@ -22,6 +22,23 @@ class SecretsCase(WsCase):
     def secrets_file(self, folder):
         return (self.root / folder / ".secrets").read_text() if (self.root / folder / ".secrets").exists() else ""
 
+    def left_for_agent(self, rel, line, name=None, value=None):
+        """A save that must stop and leave the line for a person to move."""
+        self.doc(rel, line)
+        before = self.read(rel)
+        code, out, err = self.ws("save", "docs", "-m", f"docs: {rel.rsplit('/', 1)[-1]}", "--apply")
+        self.assertEqual(code, 2, out + err)
+        if name:
+            self.assertIn(name, out + err)
+        self.assertIn(f"ws secret move {rel}:6", out + err)
+        self.assertEqual(self.read(rel), before)                                  # nothing was rewritten behind its back
+        self.assertEqual(self.ws("secret", "move", f"{rel}:6")[0], 0)
+        self.assertIn("{{secret:", self.read(rel))
+        if value:
+            self.assertNotIn(value, self.read(rel))
+            self.assertIn(value, self.secrets_file("docs/context"))
+        self.assertEqual(self.ws("save", "docs", "-m", f"docs: {rel.rsplit('/', 1)[-1]}", "--apply")[0], 0)
+
 
 class TestMovingSecrets(SecretsCase):
     @needs_git
@@ -39,15 +56,7 @@ class TestMovingSecrets(SecretsCase):
 
     @needs_git
     def test_an_unsure_one_is_left_for_the_agent_to_decide(self):
-        self.doc("docs/context/p.md", "password = hunter2hunter2")
-        code, out, err = self.ws("save", "docs", "-m", "docs: p", "--apply")
-        self.assertEqual(code, 2)
-        self.assertIn("ws secret move docs/context/p.md:6", out + err)
-        self.assertIn("hunter2hunter2", self.read("docs/context/p.md"))                 # nothing was rewritten behind its back
-        self.assertEqual(self.ws("secret", "move", "docs/context/p.md:6")[0], 0)
-        self.assertNotIn("hunter2hunter2", self.read("docs/context/p.md"))
-        self.assertIn("hunter2hunter2", self.secrets_file("docs/context"))
-        self.assertEqual(self.ws("save", "docs", "-m", "docs: p", "--apply")[0], 0)
+        self.left_for_agent("docs/context/p.md", "password = hunter2hunter2", value="hunter2hunter2")
 
     def test_or_it_is_not_a_secret_and_is_allowed_without_touching_the_file(self):
         self.doc("docs/context/s.md", "password = example-sample-value")
@@ -251,16 +260,8 @@ class TestRedactionPatterns(SecretsCase):
     @needs_git
     def test_a_card_or_an_iban_is_left_for_the_agent_to_decide(self):
         for rel, line, name in (("card", "pays with 4111 1111 1111 1111", "payment-card"), ("iban", "account DE89 3704 0044 0532 0130 00", "iban")):
-            self.doc(f"docs/context/{rel}.md", line)
-            before = self.read(f"docs/context/{rel}.md")
-            code, out, err = self.ws("save", "docs", "-m", f"docs: {rel}", "--apply")
-            self.assertEqual(code, 2, out + err)
-            self.assertIn(name, out + err)
-            self.assertIn(f"ws secret move docs/context/{rel}.md:6", out + err)
-            self.assertEqual(self.read(f"docs/context/{rel}.md"), before)                # nothing is rewritten behind its back
-            self.assertEqual(self.ws("secret", "move", f"docs/context/{rel}.md:6")[0], 0)
-            self.assertIn("{{secret:", self.read(f"docs/context/{rel}.md"))
-            self.assertEqual(self.ws("save", "docs", "-m", f"docs: {rel}", "--apply")[0], 0)
+            with self.subTest(rel=rel):
+                self.left_for_agent(f"docs/context/{rel}.md", line, name=name)
 
     def test_ordinary_numbers_ids_and_urls_are_not_flagged(self):
         self.doc("docs/context/ok.md", "build 2026-11-26-143012 grew +5% on v1.2.3, see http://localhost:3000/x and ssh://git@github.com:org/r.git, ticket AB12 is open")

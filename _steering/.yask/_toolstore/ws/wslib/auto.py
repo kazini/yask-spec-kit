@@ -18,13 +18,13 @@ import time
 from pathlib import Path
 
 from .checks import secret_hits
+from .idsyntax import item_key
 from .repo import WsError, slug
 from .util import atomic_write, flag, hex4, locked, stamp, warn
 
 OWN_COMMITS = {"save", "squash", "archive", "git", "update", "sync", "hooks", "help", "approve"}   # commands that manage commits themselves
 STATE = ("tasks.md", "_workboard/open-items.md")
 LOGGLOB = re.compile(r"^_workboard/people/[^/]+/log/[^/]+\.md$")
-ID_ITEM = re.compile(r"\{#([tolrm]-[0-9a-f]{4})\b")
 ID_LOG = re.compile(r" \{([0-9a-f]{4})\}$")
 
 
@@ -176,13 +176,13 @@ def merge_text(repo, path):
             files.append(str(f))
         r = subprocess.run(["git", "merge-file", "-p", "--union", *files], capture_output=True, text=True, encoding="utf-8", cwd=repo.root)
     lines = r.stdout.split("\n")
-    key = ID_LOG if LOGGLOB.match(path) else ID_ITEM
+    is_log = bool(LOGGLOB.match(path))
     shared = set(theirs.split("\n"))
     first, keep = {}, []
     for i, ln in enumerate(lines):
-        m = key.search(ln) if ln.startswith("- ") else None
-        if m:
-            k = m.group(1)
+        m = (ID_LOG.search(ln) if is_log else None) if ln.startswith("- ") else None
+        k = (m.group(1) if m else None) if is_log else (item_key(ln) if ln.startswith("- ") else None)
+        if k:
             if k in first:
                 if ln in shared and lines[first[k]] not in shared:
                     keep[first[k]] = False
@@ -431,13 +431,18 @@ def run(repo, cmd, user=None, is_git=None):
     if c["sweep"]:
         st = load_state(repo)
         if time.time() - float(st.get("swept", 0)) >= c["sweep_hours"] * 3600:
-            st["swept"] = time.time()
-            save_state(repo, st)
             from . import secrets
-            secrets.purge_temp(repo)
-            done = sweep(repo, user or repo.user(None))
-            if done:
-                warn(f"note: closed or parked {len(done)} leftover task(s) ({', '.join(i for _, i in done[:4])}); details: ws sweep")
+            secrets.purge_temp(repo)           # needs no one's name
+            try:
+                who = user or repo.user(None)
+            except WsError:                    # a read-only command must not need an identity; the sweep logs under a name, so it waits for one
+                who = None
+            if who:
+                st["swept"] = time.time()
+                save_state(repo, st)
+                done = sweep(repo, who)
+                if done:
+                    warn(f"note: closed or parked {len(done)} leftover task(s) ({', '.join(i for _, i in done[:4])}); details: ws sweep")
     autosave(repo, gpaths=gpaths, is_git=git_ok)
 
 

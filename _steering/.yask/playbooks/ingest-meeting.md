@@ -5,7 +5,6 @@ use_when: "Ingest a meeting, call, workshop, recording, meeting notes or transcr
 description: "Capture meeting evidence with a summary, redaction and source hash for later extraction. `ws ingest` automates it."
 ---
 # Ingest a meeting
-
 Tool: `ws ingest`. Manual steps:
 1. Create `_workboard/meetings/<stamped name>/` (`conventions.md`, Ids). The stamp is the meeting's start (UTC, to the minute) or the clock; the id is random hex, checked unused.
 2. Redact before saving anything: remove secrets, credentials and personal data that is not needed. Do not let unredacted text reach an agent or a commit; purging git later cannot unsend it.

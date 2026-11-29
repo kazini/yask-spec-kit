@@ -9,9 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
-from test_ws import WSDIR, WsCase, needs_git
+from test_ws import LETTERS, WSDIR, WsCase, minted_id, needs_git, norm
 from wslib import hygiene, yamlsub
-from wslib.repo import Repo
 
 WS = WSDIR / "ws.py"
 
@@ -129,9 +128,9 @@ class TestHygiene(WsCase):
 
     def test_sweep_closes_finished_and_parks_stale_started(self):
         _, out, _ = self.ws("task", "add", "finished one")
-        t1 = out.split("{#")[1][:6]
+        t1 = minted_id(out)
         _, out, _ = self.ws("task", "add", "stale one")
-        t2 = out.split("{#")[1][:6]
+        t2 = minted_id(out)
         self.ws("task", "set", t2, "st=STARTED")
         os.environ["WS_NOW"] = "20261120T0900Z"   # a few days later
         self.ws("log", "add", f"done {t1}", "--type", "FINISHED", "--task", t1)
@@ -146,7 +145,7 @@ class TestHygiene(WsCase):
 
     def test_recent_log_line_skips_the_history_fallback(self):
         _, out, _ = self.ws("task", "add", "active one")
-        tid = out.split("{#")[1][:6]
+        tid = minted_id(out)
         self.ws("log", "add", f"touched {tid}", "--task", tid)
         with mock.patch("wslib.hygiene.age_days", side_effect=AssertionError("history fallback was not needed")):
             code, out, _ = self.ws("check")
@@ -155,7 +154,7 @@ class TestHygiene(WsCase):
 
     def test_old_unmentioned_item_uses_the_bounded_fallback(self):
         _, out, _ = self.ws("task", "add", "old one")
-        tid = out.split("{#")[1][:6]
+        tid = minted_id(out)
         self.git("add", "-A")
         self.git("commit", "-qm", "task")
         os.environ["WS_NOW"] = "20300101T0900Z"
@@ -165,7 +164,7 @@ class TestHygiene(WsCase):
 
     def test_uncommitted_item_is_not_called_stale(self):
         _, out, _ = self.ws("task", "add", "new one")
-        tid = out.split("{#")[1][:6]
+        tid = minted_id(out)
         os.environ["WS_NOW"] = "20300101T0900Z"
         code, out, _ = self.ws("check")
         self.assertNotIn("stale-item", out)
@@ -173,11 +172,11 @@ class TestHygiene(WsCase):
 
     def test_committed_item_stays_stale_while_its_file_is_dirty(self):
         _, out, _ = self.ws("task", "add", "committed old one")
-        old = out.split("{#")[1][:6]
+        old = minted_id(out)
         self.git("add", "-A")
         self.git("commit", "-qm", "task")
         _, out, _ = self.ws("task", "add", "new uncommitted one")
-        new = out.split("{#")[1][:6]
+        new = minted_id(out)
         os.environ["WS_NOW"] = "20300101T0900Z"
         code, out, _ = self.ws("check")
         stale = [line for line in out.splitlines() if "stale-item" in line]
@@ -191,7 +190,7 @@ class TestHygiene(WsCase):
         cache = self.root / "_steering/.ws/cache/hygiene-history.json"
         if cache.exists():
             cache.unlink()
-        repo = Repo(self.root)
+        repo = self.repo()
         real, calls = repo.git, []
         repo.git = lambda *a, **kw: (calls.append(a), real(*a, **kw))[1]
         snap = hygiene.history_snapshot(repo)
@@ -206,9 +205,10 @@ class TestHygiene(WsCase):
         self.assertEqual(len([c for c in calls if c[0] == "log"]), logs)   # no second history pass
         self.assertLessEqual(len(calls) - before, 1)                       # only the cheap HEAD key check repeats
 
-    def test_due_prio_and_overdue(self):
+    def test_due_pri_and_overdue(self):
         self.assertEqual(self.ws("task", "add", "x", "--due", "12/01")[0], 2)
-        self.assertEqual(self.ws("task", "add", "late", "--due", "2026-11-01", "--prio", "high")[0], 0)
+        self.assertEqual(self.ws("task", "add", "late", "--due", "2026-11-01", "--pri", "hi")[0], 0)
+        self.assertEqual(self.ws("task", "add", "old words", "--pri", "high")[0], 2)
         code, out, _ = self.ws("check")
         self.assertIn("overdue", out)
         self.assertIn("overdue", self.ws("start")[1])
@@ -253,8 +253,9 @@ class TestHygiene(WsCase):
         for argv in (["map"], ["where"], ["modules"], ["tools"], ["playbooks", "--check"], ["route", "log a meeting"], ["find", "task"],
                      ["decisions"], ["status"], ["start"], ["review"], ["dupes"], ["insight"], ["retention"], ["sweep"], ["hooks", "status"],
                      ["approve"], ["brief", "task"], ["id", "m"]):
-            code, _, err = self.ws(*argv)
-            self.assertIn(code, (0, 1), f"{argv}: {err}")
+            with self.subTest(argv=argv):
+                code, _, err = self.ws(*argv)
+                self.assertIn(code, (0, 1), f"{argv}: {err}")
 
 
 class TestFolders(WsCase):
@@ -463,7 +464,7 @@ class TestLogEditing(WsCase):
         self.assertIn("hers", self.read("_workboard/people/maria/log/2026-11-19.md"))
 
     def test_folds_replace_lines_about_an_id_and_keep_finished(self):
-        t = self.ws("task", "add", "wire it")[1].split("{#")[1][:6]
+        t = minted_id(self.ws("task", "add", "wire it")[1])
         for i in range(3):
             self.ws("log", "add", f"step {i} on {t}", "--task", t)
         self.ws("log", "add", f"done {t}", "--type", "FINISHED", "--task", t)
@@ -488,14 +489,14 @@ class TestLogEditing(WsCase):
         self.assertEqual(len([l for l in self.log().splitlines() if l.startswith("- ")]), 1)
 
     def test_reminder_after_several_lines_changes_nothing(self):
-        t = self.ws("task", "add", "busy")[1].split("{#")[1][:6]
+        t = minted_id(self.ws("task", "add", "busy")[1])
         notes = [self.ws("log", "add", f"step {i} on {t}", "--task", t)[2] for i in range(5)]
         self.assertNotIn("Fold them", notes[2])
         self.assertIn("Fold them", notes[4])
         self.assertEqual(self.log().count(t), 5)                               # a reminder never rewrites
 
     def test_finishing_an_item_condenses_and_duplicate_log_ids_are_flagged(self):
-        o = self.ws("item", "add", "who approves?")[1].split("{#")[1][:6]
+        o = minted_id(self.ws("item", "add", "who approves?")[1])
         self.ws("log", "add", f"asked about {o}", "--task", o)
         self.ws("item", "done", o)
         self.assertEqual(self.log().count(o), 1)
@@ -513,7 +514,7 @@ class TestGitLayer(WsCase):
 
     def commit(self, name, text, msg, *extra):
         self.write(f"_workboard/people/ana/{name}.md", text)
-        return self.ws("save", f"_workboard/people/ana/{name}.md", "-m", msg, "--apply", *extra)
+        return self.ws("save", f"_workboard/people/ana/{name}.md", "-m", norm(msg), "--apply", *(norm(x) for x in extra))
 
     def test_agent_commits_are_authored_by_the_agent_and_committed_by_you(self):
         self.commit("n", "---\nkind: personal\ndescription: n\n---\nx\n", "workboard: note", "--agent")
@@ -525,7 +526,7 @@ class TestGitLayer(WsCase):
     def test_squash_groups_same_author_and_undo_restores(self):
         base = self.git("rev-parse", "HEAD").strip()
         for i in range(3):
-            self.commit("n", f"---\nkind: personal\ndescription: n\n---\n{i}\n", f"workboard: note {i}", "--agent", "--task", "t-1111")
+            self.commit("n", f"---\nkind: personal\ndescription: n\n---\n{i}\n", f"workboard: note {i}", "--agent", "--task", "@T@-1111")
         self.commit("h", "---\nkind: personal\ndescription: h\n---\nh\n", "workboard: mine")
         before = self.git("rev-parse", "HEAD").strip()
         tree = self.git("rev-parse", "HEAD^{tree}").strip()
@@ -534,7 +535,7 @@ class TestGitLayer(WsCase):
         self.ws("squash", "--base", base, "--apply")
         self.assertEqual(len(self.git("log", "--format=%h", f"{base}..HEAD").split()), 2)
         self.assertEqual(self.git("rev-parse", "HEAD^{tree}").strip(), tree)      # files are identical
-        self.assertIn("Ws-Task: t-1111", self.git("log", "--format=%B", f"{base}..HEAD"))
+        self.assertIn("Ws-Task: @T@-1111", self.git("log", "--format=%B", f"{base}..HEAD"))
         self.ws("squash", "--undo")
         self.assertEqual(self.git("rev-parse", "HEAD").strip(), before)
 
@@ -620,17 +621,17 @@ class TestReportFixes(WsCase):
 
     def test_unknown_kinds_and_impossible_dates_and_dangling_requires_are_flagged(self):
         self.md("docs/context/odd.md", kind="canonical")
-        t = self.ws("task", "add", "real")[1].split("{#")[1][:6]
+        t = minted_id(self.ws("task", "add", "real")[1])
         with open(self.root / "tasks.md", "a") as f:
-            f.write("- Impossible {#t-aaaa for=@ana st=OPEN due=2026-02-30}\n- Typo {#t-bbbb for=@ana st=OPEN requires=t-ffff}\n")
+            f.write(norm("- Impossible {#@T@-aaaa for=@ana st=OPEN due=2026-02-30}\n- Typo {#@T@-bbbb for=@ana st=OPEN requires=@T@-ffff}\n"))
         code, out, _ = self.ws("check")
         self.assertEqual(code, 2)
         self.assertIn("unknown kind 'canonical'", out)
         self.assertIn("due must be a real date", out)
-        self.assertIn("requires t-ffff, which exists nowhere", out)
+        self.assertIn("requires @T@-ffff, which exists nowhere", out)
 
     def test_a_finished_dependency_is_not_a_typo(self):
-        t = self.ws("task", "add", "first")[1].split("{#")[1][:6]
+        t = minted_id(self.ws("task", "add", "first")[1])
         self.ws("task", "add", "second", "--requires", t)
         self.ws("task", "done", t)
         self.assertNotIn("exists nowhere", self.ws("check")[1])
@@ -722,17 +723,61 @@ class TestRetention(WsCase):
 
 
 class TestSoftwareChecks(WsCase):
-    """The software module is on in a fresh workspace, and its checks catch what the standards say they catch."""
-    COMP = ('---\nkind: canon\ndescription: "Sync"\nstatus: {status}\n{by}---\n# Sync\n\n## Requirements\n{terms}\n### SY-1 Queue\n'
-            'Acceptance criteria (the system SHALL)\n{criteria}\n\n## Design\nContracts: enqueue(c) -> id [1.1]\n')
+    """The software module is on in a fresh workspace, and its checks catch what the standards say they catch.
 
-    def comp(self, rel="docs/architecture/sync.md", status="draft", terms="Terms\n  online := link.up and since(last_ack) < 30 s\n",
-             criteria="1. WHILE online: enqueue the change → t_x"):
+    An id is explicit and never a list position. Two spellings are accepted, both named in conventions.md: component-prefixed (the
+    letter and number come from config) and minted (ws id c, written as a leading [@C@-1a2b]; the older trailing {#@C@-1a2b} stays valid).
+    The checks treat an id as an opaque token, so each is run with both."""
+    CONVENTIONS = yamlsub.loads((Path(__file__).resolve().parents[2] / "_steering/.yask/.ws/config.yaml").read_text())["conventions"]
+    LETTERS = CONVENTIONS["ids"]["minted"]["letters"]
+    CID = f"{LETTERS['criterion']}-1a2b"
+    CID2 = f"{LETTERS['criterion']}-3d4e"
+    QID = f"{LETTERS['requirement']}-1a2b"
+    AID = f"{LETTERS['axiom']}-1a2b"
+    PFX = CONVENTIONS["ids"]["prefixed"]["example_component"]
+    PFX2 = CONVENTIONS["ids"]["prefixed"]["other_example_component"]
+    AX = CONVENTIONS["ids"]["prefixed"]["axiom_prefix"]
+    MISSING = CONVENTIONS["ids"]["prefixed"]["example_missing_component"]
+    MISSING2 = CONVENTIONS["ids"]["prefixed"]["second_missing_component"]
+
+    norm = staticmethod(norm)   # the shared placeholder expander from test_ws
+    COMP = ('---\nkind: canon\ndescription: "Sync"\nstatus: {status}\n{by}---\n# Sync\n\n## Requirements\n{terms}\n{heading}\n'
+            'Acceptance criteria (the system SHALL)\n{criteria}\n\n## Design\n{design}\n')
+    P1 = f"- `{PFX}-1.1` WHILE online: enqueue the change → t_x"   # a prefixed criterion
+    M1 = f"- [{CID}] WHILE online: enqueue the change → t_x"       # the same criterion with a minted id
+    TERMS = "Terms\n  online := link.up and since(last_ack) < 30 s\n"
+    FORMS = {"prefixed": dict(heading=f"### {PFX}-1 Queue", criteria=P1, cite=f"{PFX}-1.1", req=f"{PFX}-1"),
+             "minted": dict(heading=f"### [{QID}] Queue", criteria=M1, cite=CID, req=QID)}
+
+    @classmethod
+    def as_trailing(cls, text):
+        """Write the leading minted ids in the older trailing `{#id}` form, to prove that spelling still passes the same checks."""
+        q, a, c = cls.LETTERS["requirement"], cls.LETTERS["axiom"], cls.LETTERS["criterion"]
+        text = re.sub(rf"^### \[({q}-[0-9a-f]{{4}})\] (.*)$", r"### \2 {#\1}", text, flags=re.M)
+        text = re.sub(rf"^  \[({a}-[0-9a-f]{{4}})\] (invariant|principle): (.*)$", r"  \2: \3 {#\1}", text, flags=re.M)
+        return re.sub(rf"^- \[({c}-[0-9a-f]{{4}})\] (.*)$", lambda m: f"- {m.group(2)} {{#{m.group(1)}}}", text, flags=re.M)
+
+    def comp(self, rel="docs/architecture/sync.md", status="draft", terms=TERMS, criteria=None, design=None, prefix=None, heading=None, trailing=False):
         by = "approved_by: ana\n" if status == "approved" else ""
-        self.write(rel, self.COMP.format(status=status, by=by, terms=terms, criteria=criteria))
+        pref = prefix or self.PFX
+        text = self.COMP.format(status=status, by=by, terms=terms, heading=heading or f"### {pref}-1 Queue",
+                                criteria=self.P1 if criteria is None else criteria,
+                                design=f"Contracts: enqueue(c) -> id [{pref}-1.1]" if design is None else design)
+        self.write(rel, self.as_trailing(text) if trailing else text)      # minted ids are written in the leading form unless asked
+
+    def form(self, name, **kw):
+        """A component written in one id spelling; its design cites its criterion by that id unless told otherwise."""
+        f = self.FORMS[name]
+        kw.setdefault("design", f"Contracts: enqueue(c) -> id [{f['cite']}]")
+        self.comp(heading=f["heading"], criteria=kw.pop("criteria", f["criteria"]), **kw)
+        return f
 
     def findings(self):
         return [l for l in self.ws("check")[1].splitlines() if " software " in l]
+
+    def at(self, rel, needle):
+        needle = self.norm(needle)
+        return next(i for i, l in enumerate(self.read(rel).splitlines(), 1) if needle in l)
 
     def test_it_is_enabled_by_default_and_routes_requirements_work(self):
         self.assertIn("software", self.read("_steering/.yask/.ws/config.yaml").split("enabled:")[1].split("]")[0])
@@ -742,31 +787,437 @@ class TestSoftwareChecks(WsCase):
         self.assertEqual(self.findings(), [])
 
     def test_a_term_that_is_a_judgment_is_flagged(self):
-        self.comp(terms="Terms\n  online := link.up\n  full(q) := healthy\n", criteria="1. WHILE online and not full(q): enqueue → t_x\n")
+        self.comp(terms="Terms\n  online := link.up\n  full(q) := healthy\n", criteria="- `@PFX@-1.1` WHILE online and not full(q): enqueue → t_x\n")
         out = "\n".join(self.findings())
         self.assertRegex(out, r"term full := healthy is not observable")
         self.assertNotIn("term online", out)
 
     def test_a_term_defined_twice_is_an_error_and_an_unused_one_a_warning(self):
         self.comp(terms="Terms\n  online := link.up\n  spare := len(q) > 3\n")
-        self.comp("docs/architecture/other.md", terms="Terms\n  online := link.up\n", criteria="1. WHILE online: act → t_y")
+        self.comp("docs/architecture/other.md", prefix=self.PFX2, terms="Terms\n  online := link.up\n", criteria="- `@PFX2@-1.1` WHILE online: act → t_y")
         out = self.ws("check")[1]
         self.assertRegex(out, r"error software\s+docs/architecture/\w+\.md:\d+\s+term online is defined twice")
         self.assertRegex(out, r"warn\s+software\s+docs/architecture/sync\.md:\d+\s+term spare is defined and no requirement")
 
+    # ---- criteria: an id, and a check ------------------------------------------------------------------------------------
     def test_a_criterion_without_a_check_warns_in_a_draft_and_errors_once_approved(self):
-        self.comp(criteria="1. WHILE online: enqueue the change")
-        self.assertRegex("\n".join(self.findings()), r"warn\s+software\s+docs/architecture/sync\.md:\d+\s+criterion SY-1\.1 names no check")
-        self.comp(status="approved", criteria="1. WHILE online: enqueue the change")
-        self.assertRegex("\n".join(self.findings()), r"error\s+software\s+docs/architecture/sync\.md:\d+\s+criterion SY-1\.1 names no check")
-        self.comp(status="approved", criteria="1. WHILE online:\n   - enqueue the change → t_x")      # the check may sit on a bullet under the criterion
-        self.assertEqual(self.findings(), [])
+        for name, cid in (("prefixed", "@PFX@-1.1"), ("minted", "@C@-1a2b")):
+            with self.subTest(name):
+                bare = f"- `{self.PFX}-1.1` WHILE online: enqueue the change" if name == "prefixed" else f"- [{self.CID}] WHILE online: enqueue the change"
+                nested = f"- `{self.PFX}-1.1` WHILE online:\n  - enqueue the change → t_x" if name == "prefixed" else f"- [{self.CID}] WHILE online:\n  - enqueue the change → t_x"
+                self.form(name, criteria=bare)
+                self.assertRegex("\n".join(self.findings()), rf"warn\s+software\s+docs/architecture/sync\.md:\d+\s+criterion {cid} names no check")
+                self.form(name, criteria=bare, status="approved")
+                self.assertRegex("\n".join(self.findings()), rf"error\s+software\s+docs/architecture/sync\.md:\d+\s+criterion {cid} names no check")
+                self.form(name, criteria=nested, status="approved")      # the check may sit on a bullet under the criterion
+                self.assertEqual(self.findings(), [])
 
     def test_named_checks_are_resolved_against_the_code_once_there_is_code(self):
-        self.comp(criteria="1. WHILE online: enqueue the change → t_x\n")
-        self.assertEqual(self.findings(), [])                                        # no code yet: nothing to resolve against
-        self.write("code/test_sync.py", "def test_other():\n    pass\n")
-        self.assertRegex("\n".join(self.findings()), r"SY-1\.1 names the check t_x, which no file in code/ mentions")
-        self.write("code/test_sync.py", "def t_x():\n    pass\n")
+        self.form("prefixed")
+        self.assertEqual(self.findings(), [])                                            # no code yet: nothing to resolve against
+        for name, cid in (("prefixed", "@PFX@-1.1"), ("minted", "@C@-1a2b")):
+            with self.subTest(name):
+                self.form(name)
+                self.write("code/test_sync.py", "def test_other():\n    pass\n")
+                self.assertRegex("\n".join(self.findings()), rf"{cid} names the check t_x, which no file in code/ mentions")
+                self.write("code/test_sync.py", "def t_x():\n    pass\n")
+                self.assertEqual(self.findings(), [])
+
+    def test_a_list_position_is_not_an_id_so_a_numbered_criterion_without_one_is_flagged(self):
+        self.comp(criteria="1. WHILE online: enqueue the change → t_x", design="Contracts: enqueue(c) -> id")
+        self.assertRegex("\n".join(self.findings()), r"warn\s+software\s+docs/architecture/sync\.md:\d+\s+numbered criterion has no id: a list position is not an id")
+        self.comp(status="approved", criteria="1. WHILE online: enqueue the change → t_x", design="Contracts: enqueue(c) -> id")
+        self.assertRegex("\n".join(self.findings()), r"error\s+software\s+docs/architecture/sync\.md:\d+\s+numbered criterion has no id")
+        self.comp(criteria="1. `@PFX@-1.1` WHILE online: enqueue the change → t_x")           # a numbered item may carry an id; the number is then only layout
+        self.assertEqual(self.findings(), [])
+        self.comp(criteria="- WHILE online: enqueue the change → t_x\n- Note: the queue is bounded", design="Contracts: enqueue(c) -> id")
+        self.assertEqual(self.findings(), [])                                                # a bullet with no id is a note, not a criterion
+
+    def test_a_prefixed_criterion_id_is_unique_and_sits_under_its_own_requirement(self):
+        self.comp(criteria="- `@PFX@-1.1` WHILE online: enqueue the change → t_x\n- `@PFX@-1.1` IF full(queue): reject → t_z")
+        self.assertRegex("\n".join(self.findings()), r"error\s+software\s+docs/architecture/sync\.md:\d+\s+criterion id @PFX@-1\.1 appears twice")
+        self.comp(criteria="- `@PFX@-2.1` WHILE online: enqueue the change → t_x")
+        self.assertRegex("\n".join(self.findings()), r"error\s+software\s+docs/architecture/sync\.md:\d+\s+criterion @PFX@-2\.1 sits under requirement @PFX@-1")
+
+    def test_a_minted_id_used_twice_is_the_workspace_duplicate_id_error(self):
+        self.form("minted", criteria=f"- [{self.CID}] WHILE online: enqueue the change → t_x\n- [{self.CID}] IF full(queue): reject → t_z")
+        self.assertRegex(self.ws("check")[1], rf"error\s+duplicate-id\s+docs/architecture/sync\.md\s+id {self.CID} defined 2 times")
+
+    # ---- trace references -------------------------------------------------------------------------------------------------
+    def test_a_trace_reference_must_name_an_id_that_exists(self):
+        for name in self.FORMS:
+            with self.subTest(name):
+                f = self.form(name, design=f"Contracts: enqueue(c) -> id [{self.FORMS[name]['cite']}]\nFlow: edit -> queue [{self.FORMS[name]['req']}]")
+                self.assertEqual(self.findings(), [])
+        self.comp(design="Contracts: enqueue(c) -> id [@PFX@-1.9, @PFX@-2, @C@-ffff, @Q@-0000]")
+        out = "\n".join(self.findings())
+        for tok in ("@PFX@-1.9", "@PFX@-2", "@C@-ffff", "@Q@-0000"):
+            self.assertRegex(out, rf"error\s+software\s+docs/architecture/sync\.md:\d+\s+trace reference \[{tok}\] names no requirement, criterion or axiom")
+
+    def test_a_trace_reference_error_names_the_line_it_is_on(self):
+        self.comp(design="Boundaries: the queue\nContracts: enqueue(c) -> id [@PFX@-1.9]")
+        at = self.at("docs/architecture/sync.md", "[@PFX@-1.9]")
+        self.assertRegex("\n".join(self.findings()), rf"sync\.md:{at}\s+trace reference \[@PFX@-1\.9\]")
+
+    def test_a_number_is_never_an_id(self):
+        for design in ("Contracts: enqueue(c) -> id [1.1]", "Flow: edit -> queue [1]"):
+            self.comp(criteria="- `@PFX@-1.1` WHILE online: enqueue the change → t_x", design=design)
+            tok = design.split("[")[1].rstrip("]")
+            self.assertRegex("\n".join(self.findings()), rf"error\s+software\s+docs/architecture/sync\.md:\d+\s+trace reference \[{re.escape(tok)}\] is a number, and a list position is not an id")
+
+    def test_a_reference_to_another_component_resolves_whatever_the_file_order(self):
+        both = f"- `{self.PFX}-1.1` WHILE online: enqueue the change → t_x\n- [{self.CID}] IF full(queue): reject the write → t_z"
+        other = dict(prefix=self.PFX2, terms="", criteria="- `@PFX2@-1.1` WHEN a change is saved: persist it → t_y")
+        self.comp("docs/architecture/other.md", design="Uses the queue [@PFX@-1.1, @C@-1a2b]", **other)      # other.md is read before sync.md
+        self.comp(criteria=both)
+        self.assertEqual(self.findings(), [])
+        self.comp("docs/architecture/other.md", design="Uses the queue [@PFX@-4.1, @MISSING@-1, @C@-ffff]", **other)
+        out = "\n".join(self.findings())
+        for tok in ("@PFX@-4.1", "@MISSING@-1", "@C@-ffff"):
+            self.assertRegex(out, rf"error\s+software\s+docs/architecture/other\.md:\d+\s+trace reference \[{tok}\] names no requirement, criterion or axiom")
+
+    def test_an_axiom_has_an_id_and_is_cited_by_it(self):
+        terms = ("Terms\n  online := link.up\nAxioms\n"
+                 "  @AX@1 invariant: for all i < j in queue: saved_at(i) <= saved_at(j) → p_replay_order\n"
+                 f"  [{self.AID}] invariant: no change is dropped → p_no_loss\n")
+        self.comp(terms=terms, design="Contracts: enqueue(c) -> id [@PFX@-1.1, @AX@1, @A@-1a2b]")
+        self.assertEqual(self.findings(), [])
+        self.comp(terms=terms, design="Contracts: enqueue(c) -> id [@AX@2, @A@-ffff]")
+        out = "\n".join(self.findings())
+        self.assertRegex(out, r"error\s+software\s+docs/architecture/sync\.md:\d+\s+trace reference \[@AX@2\] names no axiom")
+        self.assertRegex(out, r"error\s+software\s+docs/architecture/sync\.md:\d+\s+trace reference \[@A@-ffff\] names no requirement, criterion or axiom")
+        self.comp("docs/architecture/other.md", prefix=self.PFX2, terms="", criteria=f"- `{self.PFX2}-1.1` WHEN a change is saved: persist it → t_y", design=f"Needs [{self.AID}]")
+        self.comp(terms=terms)
+        self.assertEqual([l for l in self.findings() if "other.md" in l], [])               # a minted axiom id is global; @AX@1 is per component
+        self.comp("docs/architecture/other.md", prefix=self.PFX2, terms="", criteria="- `@PFX2@-1.1` WHEN a change is saved: persist it → t_y", design="Needs [@AX@1]")
+        self.assertRegex("\n".join(self.findings()), r"other\.md:\d+\s+trace reference \[@AX@1\] names no axiom")
+
+    def test_a_token_that_looks_like_an_id_but_fits_no_spelling_is_flagged(self):
+        self.comp(design="Contracts: enqueue(c) -> id [@PFX@-1.1.1, @PFXLOW@-1.1, @PFX@-@AX@1, @C@-1a2, @CUPPER@-1A2B]\nNotes: see [draft], [utf8] and [optional]")
+        out = "\n".join(self.findings())
+        for tok in ("@PFX@-1.1.1", "@PFXLOW@-1.1", "@PFX@-@AX@1", "@C@-1a2", "@CUPPER@-1A2B"):
+            self.assertRegex(out, rf"warn\s+software\s+docs/architecture/sync\.md:\d+\s+\[{re.escape(tok)}\] looks like a trace reference")
+        for prose in ("[draft]", "[utf8]", "[optional]"):
+            self.assertNotIn(prose, out)
+
+    def test_a_stage_validates_a_real_id_in_any_component(self):
+        stage = '---\nkind: working\ndescription: "Stage 1"\n---\n# Stage 1\n{gate}\n'
+        self.comp(criteria=f"{self.P1}\n{self.M1}")
+        self.write("_workboard/stages/s1.md", stage.format(gate="Gate: validates @PFX@-1.1\nGate: validates @C@-1a2b\nGate: validates @PFX@-1"))
+        self.assertEqual(self.findings(), [])
+        self.write("_workboard/stages/s1.md", stage.format(gate="Gate: validates @PFX@-1.9\nGate: validates @C@-ffff\nGate: validates @MISSING2@-1"))
+        out = "\n".join(self.findings())
+        for tok in ("@PFX@-1.9", "@C@-ffff", "@MISSING2@-1"):
+            self.assertRegex(out, rf"error\s+software\s+_workboard/stages/s1\.md:\d+\s+validates {tok}, which no component defines")
+
+    # ---- tasks may not cite what no person has approved --------------------------------------------------------------------
+    def test_a_task_may_not_cite_an_id_of_a_component_that_is_not_approved(self):
+        for name, cid in (("prefixed", "@PFX@-1.1"), ("minted", "@C@-1a2b")):
+            with self.subTest(name):
+                self.form(name)
+                self.write("tasks.md", self.read("tasks.md").rstrip("\n") + f"\n- OPEN Build the queue for {cid} {{#@T@-1a2b}}\n")
+                out = [l for l in self.findings() if "tasks.md" in l]
+                self.assertEqual(len(out), 1, out)                                       # one finding per line, even where @PFX@-1.1 also contains @PFX@-1
+                self.assertRegex(out[0], rf"error\s+software\s+tasks\.md:\d+\s+task cites {cid} but docs/architecture/sync\.md is not approved")
+                self.form(name, status="approved")
+                self.assertEqual([l for l in self.findings() if "tasks.md" in l], [])
+
+    # ---- decision tables: every row has a requirement or is marked impossible ---------------------------------------------
+    TABLE = "Terms\n  online := link.up\n\n| online | full(queue) | response | req |\n|---|---|---|---|\n{rows}"
+
+    def test_a_decision_table_row_needs_a_requirement_or_impossible(self):
+        for name in self.FORMS:
+            with self.subTest(name):
+                cite = self.FORMS[name]["cite"]
+                self.form(name, terms=self.TABLE.format(rows=f"| yes | no | enqueue | {cite} |\n| no | yes | reject | impossible |\n"))
+                self.assertEqual(self.findings(), [])
+                rows = f"| yes | no | enqueue | {cite} |\n| no | no | enqueue |  |\n| no | yes | reject | @C@-ffff, {cite} |\n| yes | yes | drop | 1.7 |\n"
+                self.form(name, terms=self.TABLE.format(rows=rows))
+                out = "\n".join(self.findings())
+                self.assertRegex(out, rf"warn\s+software\s+docs/architecture/sync\.md:{self.at('docs/architecture/sync.md', '| no | no |')}\s+decision table row has no requirement and is not marked impossible")
+                self.assertRegex(out, rf"warn\s+software\s+docs/architecture/sync\.md:{self.at('docs/architecture/sync.md', '@C@-ffff')}\s+decision table row cites @C@-ffff, which names no requirement, criterion or axiom")
+                self.assertRegex(out, rf"warn\s+software\s+docs/architecture/sync\.md:{self.at('docs/architecture/sync.md', '1.7')}\s+decision table row cites 1\.7, which is a number, and a list position is not an id")
+                self.assertEqual(out.count("decision table row"), 3)                      # the good rows, and the valid id beside @C@-ffff, are fine
+
+    def test_a_decision_table_gap_is_an_error_once_the_component_is_approved(self):
+        self.comp(status="approved", terms=self.TABLE.format(rows="| yes | no | enqueue | @PFX@-1.1 |\n| no | no | enqueue | |\n"))
+        self.assertRegex("\n".join(self.findings()), r"error\s+software\s+docs/architecture/sync\.md:\d+\s+decision table row has no requirement")
+
+    def test_a_decision_table_may_cite_another_component(self):
+        other = dict(prefix=self.PFX2, criteria="- `@PFX2@-1.1` WHEN a change is saved: persist it → t_y", terms=self.TABLE.format(rows="| yes | no | persist | @PFX@-1.1 |\n| no | no | persist | @C@-1a2b |\n"))
+        self.comp("docs/architecture/other.md", **other)                # other.md is read before sync.md
+        self.comp(terms="Terms\n  stale := age(q) > 5 s\n", criteria=f"- `@PFX@-1.1` WHILE stale: flush → t_x\n{self.M1.replace('online', 'stale')}")
+        self.assertEqual([l for l in self.findings() if "decision table" in l], [])
+
+    def test_tables_without_a_req_column_and_tables_in_code_fences_are_not_decision_tables(self):
+        plain = "Terms\n  online := link.up\n\n| kind | holds |\n|---|---|\n| a | |\n\n```\n| online | req |\n|---|---|\n| yes | |\n```\n"
+        self.comp(terms=plain)
+        self.assertEqual([l for l in self.findings() if "decision table" in l], [])
+
+    # ---- the playbook's own examples must pass the checker that ships beside them -----------------------------------------------
+    def playbook_block(self, after):
+        text = self.read("_steering/.yask/playbooks/software-standards.md")
+        block = text.split(after, 1)[1].split("```markdown\n", 1)[1].split("\n```", 1)[0] if after.startswith("Example") else None
+        return block      # the shipped examples use leading minted ids and the checker reads them as written
+
+    def test_shipped_software_examples_use_leading_minted_ids(self):
+        text = self.read("_steering/.yask/playbooks/software-standards.md")
+        skeleton = text.split("Example skeleton:", 1)[1].split("```markdown\n", 1)[1].split("\n```", 1)[0]
+        self.assertRegex(skeleton, rf"(?m)^### \[{self.QID}\] ")
+        self.assertRegex(skeleton, rf"(?m)^  \[{self.AID}\] invariant:")
+        self.assertRegex(skeleton, rf"(?m)^- \[{self.CID}\] ")
+        for rel in ("_steering/.yask/templates/component.md", "_steering/.yask/templates/stage.md"):
+            body = self.read(rel)
+            self.assertRegex(body, rf"(?m)^### \[{self.QID}\] ")
+            self.assertRegex(body, rf"(?m)^- \[{self.CID}\] ")
+
+    def test_both_minted_spellings_pass_the_checks_end_to_end(self):
+        """The leading `[c-1a2b]` form is read as written; the older trailing `{#c-1a2b}` form still passes the same checks."""
+        for trailing in (False, True):
+            with self.subTest(trailing=trailing):
+                self.form("minted", trailing=trailing)
+                self.assertEqual(self.findings(), [])
+
+    def test_the_playbook_example_skeleton_passes_its_own_checker(self):
+        skeleton = self.playbook_block("Example skeleton:")
+        self.write("docs/architecture/skeleton.md", '---\nkind: canon\ndescription: "Skeleton"\nstatus: draft\n---\n' + skeleton + "\n")
         self.assertEqual(self.findings(), [])
 
+    def test_the_playbook_completeness_table_has_one_gap_and_the_checker_finds_it(self):
+        text = self.read("_steering/.yask/playbooks/software-standards.md")
+        table = "\n".join(l for l in text.split("Completeness check.", 1)[1].split("\n\n", 2)[1].splitlines() if l.startswith("|"))
+        self.write("docs/architecture/skeleton.md", '---\nkind: canon\ndescription: "Skeleton"\nstatus: draft\n---\n'
+                   + self.playbook_block("Example skeleton:") + "\n\n" + table + "\n")
+        out = [l for l in self.findings() if "decision table" in l]
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"warn\s+software\s+docs/architecture/skeleton\.md:\d+\s+decision table row has no requirement")
+
+
+class TestHandWrittenItems(WsCase):
+    """Lines a person writes by hand in tasks.md and open-items.md. The tools flag what they cannot see and never reject, rewrite or count it."""
+    def add(self, rel, lines):
+        self.write(rel, self.read(rel).rstrip("\n") + "\n" + "\n".join(lines) + "\n")
+
+    def found(self, rel):
+        return [(f["severity"], f["code"], f["line"], f["message"]) for f in json.loads(self.ws("check", "--json")[1])["findings"] if f["path"] == rel]
+
+    def line_of(self, rel, needle):
+        needle = norm(needle)
+        return next(i for i, l in enumerate(self.read(rel).splitlines(), 1) if needle in l)
+
+    def test_a_leading_item_reads_colon_separated_labels_and_keeps_text(self):
+        self.add("tasks.md", ["- [t-1111] for=@ana: leading colon form", "- [t-2222] <S>: bracketed started label"])
+        got = self.found("tasks.md")
+        self.assertEqual([g for g in got if g[1] in ("label-syntax", "unlabelled-item")], [], got)
+        data = json.loads(self.ws("status", "--json")[1])
+        self.assertIn("t-1111", data["ready"])
+        self.assertIn("t-2222", data["stale_started"])
+
+    def test_unknown_and_retired_label_tokens_are_noted_and_configured_ones_are_not(self):
+        self.add("tasks.md", ["- [t-1111] <WIP> reads as text", "- [t-2222] <P> retired label", "- [t-3333] <name> is a placeholder",
+                              "- [t-4444] <st=PENDING> queued", "- [t-5555] <S> started"])
+        self.add("_workboard/open-items.md", ["- [o-6666] type=question st=BOGUS odd state"])
+        notes = {g[3].split(":")[0]: g for g in self.found("tasks.md") + self.found("_workboard/open-items.md") if g[1] == "label-token"}
+        self.assertEqual(sorted(notes), ["o-6666", "t-1111", "t-2222"], notes)
+        self.assertEqual({g[0] for g in notes.values()}, {"info"})            # notes only: nothing is rewritten or blocked
+        self.assertIn("not a configured status label", notes["t-1111"][3])
+        self.assertIn("retired", notes["t-2222"][3])
+        self.assertIn("st=BOGUS", notes["o-6666"][3])
+
+    def test_shared_levels_are_checked_on_any_id_item_and_prio_is_retired(self):
+        self.add("tasks.md", ["- [t-1111] pri=hi ext=mid clean", "- [t-2222] pri=high old word", "- [t-3333] prio=hi old key"])
+        self.add("_workboard/open-items.md", ["- [o-4444] type=risk sev=xlo clean", "- [o-5555] type=risk sev=high old word"])
+        msgs = "\n".join(g[3] for g in self.found("tasks.md") + self.found("_workboard/open-items.md") if g[1] == "attribute")
+        self.assertIn("t-2222: pri must be xlo|lo|mid|hi|xhi or 0..5", msgs)
+        self.assertIn("t-3333: prio is retired; write pri=...", msgs)
+        self.assertIn("o-5555: sev must be xlo|lo|mid|hi|xhi or 0..5", msgs)
+        self.assertNotIn("t-1111:", msgs)
+        self.assertNotIn("o-4444:", msgs)
+
+    def test_status_labels_and_relation_containers_are_not_unfilled_placeholders(self):
+        self.write("docs/notes.md", '---\nkind: working\ndescription: "Notes"\n---\n# Notes\n\n- [t-7777] <st=PENDING> queued work\n'
+                   '  touching=<docs/notes.md; docs/other.md>\n- [t-8888] <st=DONE> finished work\n- [t-9999] fill in <your name> here\n')
+        ph = [g for g in self.found("docs/notes.md") if g[1] == "placeholder"]
+        self.assertEqual(len(ph), 1, ph)
+        self.assertIn("<your name>", ph[0][3])
+        self.assertNotIn("st=", ph[0][3])
+        self.assertNotIn("docs/", ph[0][3])
+
+    def test_relation_lines_are_checked_and_only_requires_makes_a_task_wait(self):
+        self.add("tasks.md", ["- [t-1111] first task", "- [t-2222] needs the first", "  requires=[t-1111]",
+                              "- [t-3333] developed with the first", "  intersects=[t-1111]",
+                              "- [t-4444] cites a missing id", "  requires=[t-ffff]",
+                              "- [t-5555] cites itself", "  requires=[t-5555]",
+                              "- [t-6666] both lists", "  requires=[t-1111], intersects=[t-1111]",
+                              "- [t-7777] bad touching", '  touching=<src/a.py:10-20 src/b.py#Section "my dir/c.md">',
+                              "- [t-8888] clean relations", "  requires=[t-1111/2222],intersects=[t-3333]; touching=<docs/; src/b.py#Section>"])
+        got = [g for g in self.found("tasks.md") if g[1] == "cite"]
+        msgs = "\n".join(g[3] for g in got)
+        self.assertIn("t-4444: requires= cites t-ffff, which names no item", msgs)
+        self.assertIn("t-5555 lists itself in requires=", msgs)
+        self.assertIn("t-6666: t-1111 is in both requires= and intersects=", msgs)
+        self.assertIn("`src/a.py:10-20` (a symbol or line range) is not allowed", msgs)
+        self.assertNotIn("t-8888", msgs)                                       # several keys on one line, either container, are clean
+        self.assertEqual(len(got), 4, got)
+        self.assertEqual({g[0] for g in got}, {"warn"})
+        ready = json.loads(self.ws("status", "--json")[1])["ready"]
+        for tid in ("t-1111", "t-3333"):                                       # intersects marks items developed together; it never blocks
+            self.assertIn(tid, ready)
+        for tid in ("t-2222", "t-8888"):                                       # requires waits for an open item
+            self.assertNotIn(tid, ready)
+
+    def test_required_by_is_read_as_a_reverse_edge_and_old_aliases_are_retired(self):
+        self.add("tasks.md", ["- [t-1111] forward dependency", "  requires=[t-2222]",
+                              "- [t-2222] reverse edge only", "  required_by=[t-1111]",
+                              "- [t-3333] retired alias", "  depends=[t-2222]",
+                              "- [t-4444] older name", "  connects=[t-2222]"])
+        data = json.loads(self.ws("status", "--json")[1])
+        self.assertEqual([x["id"] for x in data["blocked"]], ["t-1111"])
+        for iid in ("t-2222", "t-3333", "t-4444"):
+            self.assertIn(iid, data["ready"])
+
+    def test_a_hand_picked_id_is_flagged_with_the_rule_it_breaks(self):
+        self.add("tasks.md", ["- fix the X and Y {#@T@-med13 for=@ana st=OPEN}", "- another {#@T@-uni for=@ana st=OPEN}", "- upper case {#@TUPPER@-4444 st=OPEN}"])
+        got = self.found("tasks.md")
+        word = "@TUPPER@-4444"
+        at = self.line_of("tasks.md", word)
+        self.assertIn(("warn", "label-syntax", at, f"id {word} is not one lowercase letter, a dash and 4 hex, so the tools cannot see this item: mint one with ws id (ws task add writes the whole line)"), got)
+        for ok in ("@T@-med13", "@T@-uni"):                   # shipped alternatives: accepted, never minted, no id-shape warning
+            self.assertFalse([g for g in got if g[1] != "person-unknown" and norm(ok) in g[3]], got)
+
+    def test_a_valid_label_behind_the_wrong_marker_or_letter_is_flagged_because_the_tools_cannot_see_it(self):
+        self.add("tasks.md", ["* star-marker {#@T@-1111 for=@ana st=OPEN}", "> quote-marker {#@T@-2222 for=@ana st=OPEN}", "+ plus-marker {#@T@-3333 for=@ana st=OPEN}",
+                              "1. numbered-marker {#@T@-4444 for=@ana st=OPEN}", "- an other-file item {#@O@-5555 type=question}"])
+        got = self.found("tasks.md")
+        for marker, word in (("*", "star-marker"), (">", "quote-marker"), ("+", "plus-marker"), ("1.", "numbered-marker")):
+            self.assertIn(("warn", "label-syntax", self.line_of("tasks.md", word),
+                           f"item starts with '{marker}', not '- ': the tools only read '- ' lines, so this item is invisible to ws start and ws task"), got)
+        self.assertRegex(next(m for s, c, n, m in got if norm("@O@-5555") in m), r"id @O@-5555 starts with 'o', but items in this file use @T@- ids")
+        self.add("_workboard/open-items.md", ["- a task in the items file {#@T@-6666 for=@ana st=OPEN}"])
+        self.assertRegex(next(m for s, c, n, m in self.found("_workboard/open-items.md") if norm("@T@-6666") in m), r"starts with 't', but items in this file use @O@- ids")
+
+    def test_a_line_with_no_label_is_left_alone_and_only_noted(self):
+        self.add("tasks.md", ["- fix the X and Y"])
+        self.add("_workboard/open-items.md", ["- does the client want the export?"])
+        for rel, how in (("tasks.md", "ws task add"), ("_workboard/open-items.md", "ws id o")):
+            got = self.found(rel)
+            mine = [g for g in got if g[1] == "unlabelled-item"]
+            self.assertEqual(len(mine), 1, got)
+            self.assertEqual(mine[0][0], "info")                                                # a note, never a warning or an error
+            self.assertEqual(mine[0][2], len(self.read(rel).rstrip("\n").splitlines()))
+            self.assertIn(how, mine[0][3])
+        self.assertEqual(self.ws("check")[0], 0)                                                # and it does not fail the check
+
+    def test_lines_in_the_intro_before_the_list_are_not_noted(self):
+        self.assertEqual([g for g in self.found("tasks.md") if g[1] == "unlabelled-item"], [])  # the template's own bullets are documentation
+
+    def test_only_valid_items_are_counted_and_nothing_is_rewritten(self):
+        self.add("tasks.md", ["- fix the X and Y", "- mine {#@T@-med13 for=@ana st=OPEN}", "* star {#@T@-1111 st=OPEN}", "- valid {#@T@-0abc for=@ana st=OPEN}",
+                              "- no status {#@T@-3333 for=@ana}", "- other letter {#x-5555 st=OPEN}"])
+        before = self.read("tasks.md")
+        self.ws("check")
+        out = self.ws("start")[1]
+        self.assertRegex(out, r"ready: 3\b")                       # @T@-med13 is an accepted alternative, plus @T@-0abc and @T@-3333
+        self.assertEqual(self.read("tasks.md"), before)           # the tools never edit a line a person wrote
+
+
+class TestItemLog(WsCase):
+    """`ws log item`: an append-only, stamped, validated work-log line at the bottom of an Item Log section ([t-0cf4])."""
+    DOC = "notes/dev.md"
+    BODY = ("---\nkind: working\ndescription: dev notes\n---\n# Dev\n\n\n## Item log\n"
+            "- [@T@-ab12] <2026-11-14T10:00Z>: first action\n- [@T@-ab12] <2026-11-14T11:30Z>: second action\n\n\n"
+            "## Scope\n- [@T@-ab12] **The thing.**\n")
+
+    def setUp(self):
+        super().setUp()
+        self.write(self.DOC, self.BODY)
+
+    def item(self, *argv):
+        return self.ws("log", "item", "--file", self.DOC, *map(norm, argv))
+
+    def test_appends_at_the_bottom_with_the_clock_stamp_and_leaves_every_other_line_alone(self):
+        before = self.read(self.DOC)
+        code, out, _ = self.item("@T@-ab12", "third", "action")
+        self.assertEqual(code, 0)
+        self.assertIn("- [@T@-ab12] <2026-11-15T09:00Z>: third action", out)               # WS_NOW pins the clock
+        after = self.read(self.DOC).split("\n")
+        old = before.split("\n")
+        i = after.index(norm("- [@T@-ab12] <2026-11-15T09:00Z>: third action"))
+        self.assertEqual(after[:i] + after[i + 1:], old)                                     # nothing else moved or changed
+        self.assertEqual(old[i - 1], norm("- [@T@-ab12] <2026-11-14T11:30Z>: second action"))  # directly under the last entry, before the blank lines
+        self.assertEqual(self.ws("check")[0], 0)
+
+    def test_dry_run_and_every_refusal_write_nothing(self):
+        before = self.read(self.DOC)
+        self.assertEqual(self.item("@T@-ab12", "x", "--dry-run")[0], 0)
+        for argv in (("@T@-ab12/zzzz", "x"), ("@T@-ab12 @T@-cd34", "x"), ("@T@-ab12", "  "), ("@T@-ab12", "two\nlines"),
+                     ("@T@-ab12", "x", "--at", "2026-13-40"), ("@T@-ab12", "x", "--at", "2099-01-01"), ("@T@-ab12", "x", "--at", "2026-11-15T10:00Z"),
+                     ("@T@-ab12", "x", "--section", "Nowhere")):
+            self.assertEqual(self.item(*argv)[0], 2, argv)
+        self.assertEqual(self.read(self.DOC), before)
+
+    def test_a_retry_in_the_same_minute_is_not_written_twice(self):
+        self.assertEqual(self.item("@T@-ab12", "once")[0], 0)
+        once = self.read(self.DOC)
+        code, out, _ = self.item("@T@-ab12", "once")
+        self.assertEqual((code, self.read(self.DOC)), (0, once))
+        self.assertIn("unchanged", out)
+        self.assertEqual(self.item("@T@-ab12", "twice")[0], 0)                               # different text is a new entry, same minute allowed under a pinned clock
+        self.assertEqual(self.read(self.DOC).count("<2026-11-15T09:00Z>"), 2)
+
+    def test_an_explicit_past_time_is_accepted_and_noted_not_reordered(self):
+        code, out, err = self.item("@T@-ab12", "late note", "--at", "2026-11-13")
+        self.assertEqual(code, 0)
+        self.assertIn("earlier than the last entry", err)
+        lines = [l for l in self.read(self.DOC).split("\n") if l.startswith("- [")]
+        self.assertEqual(lines[-2], norm("- [@T@-ab12] <2026-11-13>: late note"))            # stays at the bottom of the Item Log
+        self.assertEqual(self.ws("check")[0], 0)
+
+    def test_an_unknown_id_is_written_with_a_note_and_a_cite_warning_follows(self):
+        code, _, err = self.item("@T@-ffff", "ghost")
+        self.assertEqual(code, 0)
+        self.assertIn(norm("@T@-ffff names no item"), err)
+        self.assertIn(norm("- [@T@-ffff] <2026-11-15T09:00Z>: ghost"), self.read(self.DOC))
+
+    def test_a_generated_block_or_a_fenced_heading_is_never_the_target(self):
+        self.write(self.DOC, "# Dev\n\n\n## Item log\n<!-- ws:generated:log start -->\n- [@T@-ab12] <2026-11-14>: made by the tool\n<!-- ws:generated:log end -->\n")
+        before = self.read(self.DOC)
+        code, _, err = self.item("@T@-ab12", "x")
+        self.assertEqual(code, 2)
+        self.assertIn("generated block", err)
+        self.assertEqual(self.read(self.DOC), before)
+        self.write(self.DOC, "# Dev\n\n```\n## Item log\n- [@T@-ab12] <2026-11-14>: in a fence\n```\n")
+        self.assertEqual(self.item("@T@-ab12", "x")[0], 2)
+
+    def test_windows_line_endings_survive_and_an_empty_section_gets_a_blank_line(self):
+        (self.root / self.DOC).write_bytes(norm(self.BODY).replace("\n", "\r\n").encode())
+        self.assertEqual(self.item("@T@-ab12", "crlf")[0], 0)
+        raw = (self.root / self.DOC).read_bytes()
+        self.assertEqual(raw.count(b"\n"), raw.count(b"\r\n"))                                # no bare LF introduced
+        self.write(self.DOC, "# Dev\n\n\n## Item log\nNo entries yet.\n\n\n## Scope\n")
+        self.assertEqual(self.item("@T@-ab12", "first ever")[0], 0)
+        self.assertIn("No entries yet.\n\n- [", self.read(self.DOC))
+
+    def test_the_config_names_the_default_file_and_section_and_nothing_is_guessed(self):
+        code, _, err = self.ws("log", "item", norm("@T@-ab12"), "x")
+        self.assertEqual(code, 2)
+        self.assertIn("item_log.file", err)
+        self.write(self.DOC, self.BODY.replace("## Item log", "## Work done"))
+        (self.root / "_steering/.ws/itemlog.yaml").write_text(f"item_log:\n  file: {self.DOC}\n  section: Work done\n", encoding="utf-8")
+        self.assertEqual(self.ws("log", "item", norm("@T@-ab12"), "from config")[0], 0)
+        self.assertIn("from config", self.read(self.DOC))
+
+    def test_parallel_appenders_lose_nothing_and_keep_the_file_whole(self):
+        def job(i):
+            return run(self.root, "log", "item", "--file", self.DOC, norm("@T@-ab12"), f"parallel {i}").returncode
+        with ThreadPoolExecutor(8) as ex:
+            codes = list(ex.map(job, range(8)))
+        self.assertEqual(codes, [0] * 8)
+        text = self.read(self.DOC)
+        self.assertEqual(sum(f"parallel {i}" in text for i in range(8)), 8)
+        self.assertIn("first action", text)
+        self.assertEqual(self.ws("check")[0], 0)
+
+    def test_a_path_outside_the_workspace_or_in_the_shipped_steering_is_refused(self):
+        for rel in ("../elsewhere.md", "_steering/.yask/README.md", "notes/missing.md", "README.txt"):
+            self.assertEqual(self.ws("log", "item", "--file", rel, norm("@T@-ab12"), "x")[0], 2, rel)

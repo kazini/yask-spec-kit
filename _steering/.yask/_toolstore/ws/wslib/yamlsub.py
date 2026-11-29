@@ -3,6 +3,7 @@ block mappings, block lists, inline lists and maps, quoted strings, `|` blocks, 
 import re
 
 _NUM = re.compile(r"^-?\d+(\.\d+)?$")
+_MAP_ITEM = re.compile(r'^(?:"[^"]*"|\'[^\']*\'|[^\s:\[\]{}"\'#-][^:]*?):(?:\s|$)')   # `key: value` after a list dash
 
 
 def _strip_comment(line):
@@ -104,9 +105,12 @@ def _value(rest):
     return _scalar(rest)
 
 
-def loads(text):
+def loads(text, lines=None):
+    """Parse `text`. Pass a dict as `lines` to learn where each key sits: it is filled with {key path (a tuple; a list item
+    adds "[]"): 1-based line of the key}. A value written inline (a flow map or list) is one key, at its own line."""
     raw = text.split("\n")
     pos = [0]
+    cur = []
 
     def peek():
         """Next meaningful line as (index, indent, stripped-comment text) or None."""
@@ -130,8 +134,21 @@ def loads(text):
             p = peek()
             if p is None or p[1] != ind or not (p[2].startswith("- ") or p[2] == "-"):
                 return out
-            pos[0] = p[0] + 1
             rest = p[2][1:].strip()
+            if rest and _MAP_ITEM.match(rest):
+                # `- key: v` opens a map whose keys sit at the column after the dash; its later lines are indented to match
+                after = raw[p[0]].lstrip(" ")[1:]
+                body = after.lstrip(" ")
+                col = ind + 1 + len(after) - len(body)
+                raw[p[0]] = " " * col + body
+                pos[0] = p[0]
+                cur.append("[]")
+                try:
+                    out.append(mp(col))
+                finally:
+                    cur.pop()
+                continue
+            pos[0] = p[0] + 1
             out.append(_value(rest) if rest else block(ind + 1))
 
     def mp(ind):
@@ -147,18 +164,24 @@ def loads(text):
             key = _scalar(m.group(1)) if m.group(1)[0] in "\"'" else m.group(1).strip()
             rest = (m.group(2) or "").strip()
             pos[0] = i + 1
+            if lines is not None:
+                lines[tuple(cur) + (key,)] = i + 1
             if rest in ("|", ">", "|-", ">-"):
-                lines = []
+                body = []
                 while pos[0] < len(raw):
                     ln = raw[pos[0]]
                     if ln.strip() and len(ln) - len(ln.lstrip(" ")) <= ind:
                         break
-                    lines.append(ln[ind + 2:] if ln.strip() else "")
+                    body.append(ln[ind + 2:] if ln.strip() else "")
                     pos[0] += 1
-                out[key] = ("\n".join(lines).rstrip() + "\n") if rest[0] == "|" else " ".join(l for l in lines if l)
+                out[key] = ("\n".join(body).rstrip() + "\n") if rest[0] == "|" else " ".join(l for l in body if l)
             elif rest == "":
                 q = peek()
-                out[key] = block(ind + 1) if q and q[1] > ind else (block(ind) if q and q[1] == ind and q[2].startswith("- ") else None)
+                cur.append(key)
+                try:
+                    out[key] = block(ind + 1) if q and q[1] > ind else (block(ind) if q and q[1] == ind and q[2].startswith("- ") else None)
+                finally:
+                    cur.pop()
             else:
                 out[key] = _value(rest)
 

@@ -1,6 +1,6 @@
 """Build the files a release carries. Development only: .dev_yask/ is never released.
 
-  python3 .dev_yask/build_release.py [--out dist]
+  python3 .dev_yask/scripts/build_release.py [--out dist]
 
 Writes, from _steering/.yask/VERSION:
   yask-<version>.zip         the workspace template: root files except LICENSE, NOTICE and README.md, _workboard/, and _steering/.yask/ (LICENSE and README ship in .yask/LICENSE and .yask/YASK.md; NOTICE ships in .yask/NOTICE from the layer; no .dev_yask or .github, no generated .ws). This is what `ws update` downloads; it applies only the .yask payload.
@@ -17,7 +17,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SKIP = {"__pycache__", ".git", ".dev_yask", ".github", "cache", "snapshots", "reports", "backups"}
 TOP_SKIP = {"dist", ".ws", "LICENSE", "NOTICE", "README.md"}  # these stay out of the starter zip root: LICENSE and README ship inside .yask, NOTICE travels with the layer
 ROOT_DOCS = (("LICENSE", "LICENSE"), ("README.md", "YASK.md"))

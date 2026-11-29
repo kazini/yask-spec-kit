@@ -6,11 +6,12 @@ description: "Documentation framework: how documents and instructions are though
 ---
 > Adaptations are in `_steering/.yask/modules/knowledge/README.md`. Part I is `document-thinking.md`, Part II is `document-method.md`, Part III is `document-format.md`; section numbers (I.x, II.x, III.x) refer to them.
 
-# Documentation Framework
 
+# Documentation Framework
 How a project's documents and instructions are thought about, written, edited and kept consistent. The file follows its own advice: summary first, depth in layers, each theme in one place, reasons with the rules.
 
 A project's `AGENTS.md` holds its own document map, names and exceptions, and wins where it says so. Rules that are not about documents (sandbox, machines, secrets, tools) live elsewhere. Software projects add [software-standards.md](software-standards.md).
+
 
 ## In short
 
@@ -25,8 +26,8 @@ A project's `AGENTS.md` holds its own document map, names and exceptions, and wi
 9. Verify a change by cold read: a fresh reader holding only the document should be able to act correctly.
 10. Notice when you agree, mirror or elaborate out of habit rather than need.
 
-## Where to read
 
+## Where to read
 | If you are | Read |
 |---|---|
 | writing a new document | I.1, I.3, I.6, II.3, Part III |
@@ -37,6 +38,6 @@ A project's `AGENTS.md` holds its own document map, names and exceptions, and wi
 
 Before a major rewrite, or on first use, read Parts I and II whole, and III.5.
 
-## Conclusion
 
+## Conclusion
 Document design is about enabling effective thinking and action. The best documents create the conditions for intelligent behavior rather than prescribing specific responses. The goal is not perfect documents, but documents that enable perfect thinking about the problems they address.

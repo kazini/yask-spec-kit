@@ -210,9 +210,8 @@ def rename(repo, a, rows):
 def folder_findings(repo):
     F = []
     created_on_demand = {str(w.get("path", "")).strip("/") for m in repo.manifests for w in repo.manifests[m].get("where") or []}
-    from . import yamlsub
-    sf = repo.base / ".ws" / "folders.yaml"   # entries the release ships may name folders that appear later
-    created_on_demand |= {str(e.get("path")).strip("/") for e in (yamlsub.loads(sf.read_text(encoding="utf-8")).get("folders") or []) if isinstance(e, dict)} if sf.exists() else set()
+    # entries the release ships may name folders that appear later: the shipped layer of the fused settings, not a path of its own
+    created_on_demand |= {str(e.get("path")).strip("/") for e in (repo.shipped_config.get("folders") or []) if isinstance(e, dict) and e.get("path")}
     for e in read_project(repo):
         p = str(e["path"]).strip("/")
         for k in e:

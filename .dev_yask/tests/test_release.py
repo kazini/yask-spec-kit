@@ -1,4 +1,5 @@
 """The release builder and the updater agree on what a release is."""
+import contextlib
 import hashlib
 import sys
 import tempfile
@@ -9,9 +10,19 @@ from pathlib import Path
 from test_ws import TEMPLATE
 from wslib import update
 
-sys.path.insert(0, str(TEMPLATE / ".dev_yask"))
+sys.path.insert(0, str(TEMPLATE / ".dev_yask" / "scripts"))
 import build_release  # noqa: E402
 import cleanup  # noqa: E402
+
+
+@contextlib.contextmanager
+def patched_root(module, root):
+    original = module.ROOT
+    module.ROOT = root
+    try:
+        yield
+    finally:
+        module.ROOT = original
 
 
 class TestBuild(unittest.TestCase):
@@ -63,7 +74,6 @@ class TestBuild(unittest.TestCase):
             self.assertEqual((update.find_payload(unpacked) / "VERSION").read_text().strip(), version)
 
     def test_syncs_root_docs_into_yask_before_packing(self):
-        original_root = build_release.ROOT
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             yask = root / "_steering" / ".yask"
@@ -73,11 +83,8 @@ class TestBuild(unittest.TestCase):
             (root / "README.md").write_bytes(b"root readme\n")
             (yask / "LICENSE").write_bytes(b"stale license\n")
             (yask / "YASK.md").write_bytes(b"stale readme\n")
-            build_release.ROOT = root
-            try:
+            with patched_root(build_release, root):
                 self.assertEqual(build_release.main(["--out", str(root / "dist")]), 0)
-            finally:
-                build_release.ROOT = original_root
             self.assertEqual((yask / "LICENSE").read_bytes(), b"root license\n")
             self.assertEqual((yask / "YASK.md").read_bytes(), b"root readme\n")
             with zipfile.ZipFile(root / "dist/yask-9.9.zip") as z:
@@ -86,32 +93,20 @@ class TestBuild(unittest.TestCase):
 
             for name in ("LICENSE", "YASK.md"):
                 (yask / name).unlink()
-            build_release.ROOT = root
-            try:
+            with patched_root(build_release, root):
                 self.assertEqual(build_release.main(["--out", str(root / "dist2")]), 0)
-            finally:
-                build_release.ROOT = original_root
             self.assertEqual((yask / "LICENSE").read_bytes(), b"root license\n")
             self.assertEqual((yask / "YASK.md").read_bytes(), b"root readme\n")
 
-            (root / "LICENSE").unlink()
-            build_release.ROOT = root
-            try:
-                with self.assertRaises(FileNotFoundError):
-                    build_release.main(["--out", str(root / "dist3")])
-            finally:
-                build_release.ROOT = original_root
-            (root / "LICENSE").write_bytes(b"root license\n")
-            (root / "README.md").unlink()
-            build_release.ROOT = root
-            try:
-                with self.assertRaises(FileNotFoundError):
-                    build_release.main(["--out", str(root / "dist4")])
-            finally:
-                build_release.ROOT = original_root
+            for missing, body, out in (("LICENSE", b"root license\n", "dist3"), ("README.md", b"root readme\n", "dist4")):
+                with self.subTest(missing=missing):
+                    (root / missing).unlink()
+                    with patched_root(build_release, root):
+                        with self.assertRaises(FileNotFoundError):
+                            build_release.main(["--out", str(root / out)])
+                    (root / missing).write_bytes(body)   # restore for the next case
 
     def test_cleanup_removes_generated_state_only_with_apply(self):
-        original_root = cleanup.ROOT
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "_steering/.ws/cache").mkdir(parents=True)
@@ -127,14 +122,11 @@ class TestBuild(unittest.TestCase):
             (root / "stray.pyc").write_bytes(b"x")
             (root / "OLD_README.md").write_text("keep", encoding="utf-8")
             (root / ".secrets").write_text("keep out of git", encoding="utf-8")
-            cleanup.ROOT = root
-            try:
+            with patched_root(cleanup, root):
                 self.assertEqual(cleanup.main([]), 0)
                 self.assertTrue((root / "_steering/.ws/config.yaml").exists())
                 self.assertTrue((root / "_steering/.yask_cache").exists())
                 self.assertEqual(cleanup.main(["--apply"]), 0)
-            finally:
-                cleanup.ROOT = original_root
             self.assertFalse((root / "_steering/.ws").exists())
             self.assertFalse((root / "_steering/.yask_cache").exists())
             self.assertFalse((root / "dist").exists())

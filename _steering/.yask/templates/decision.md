@@ -10,8 +10,10 @@ derived_from: <path#Lnn of the raw source>
 ---
 # <Decision title>
 
+
 ## Context
 <why this came up; facts with sources>
+
 
 ## Options
 | Option | Pros | Cons |
@@ -22,14 +24,18 @@ derived_from: <path#Lnn of the raw source>
 Criteria and weights (only for contested, costly or irreversible choices):
 <optional matrix>
 
+
 ## Decision
 <what was decided, in one or two sentences, once the decider confirms>
+
 
 ## Consequences
 <what changes, what gets harder>
 
+
 ## Assumptions
 - <assumption> {revisit_when=<trigger>}
+
 
 ## Rejected options
 <copy each line to docs/decisions/rejected.md>

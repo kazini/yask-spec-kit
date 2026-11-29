@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import yamlsub
+from . import config as cfgmod, idsyntax, yamlsub
 
 FM = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 BASE_PREFIX = "_steering/.yask/"
@@ -62,8 +62,19 @@ class Repo:
         self.ws = self.steer / ".ws"
         self._ov = None
         self.seed_ws()
-        cfg = self.ws / "config.yaml"
-        self.config = yamlsub.loads(cfg.read_text(encoding="utf-8")) if cfg.exists() else {}
+        try:
+            fused = cfgmod.load(self.root, self.base / ".ws", self.ws)
+        except ValueError as e:
+            raise WsError(str(e))
+        self.config = fused.data               # every .ws/*.yaml of both layers as one dict; the project wins (config.py)
+        self.config_sources = fused.sources    # {key path: (file, line)}
+        self.config_findings = fused.findings  # [(severity, code, file, line, message)] for ws check
+        self.shipped_config = fused.shipped    # the release's own .ws settings alone, for code that needs what the release ships
+        bad = idsyntax.configure(self.config.get("conventions"))   # id and item grammar from `conventions:`; a bad block keeps the shipped one
+        if bad:
+            self.config_findings.append(("error", "config-conventions", "_steering/.ws/config.yaml", None, f"{bad}; the shipped id grammar stays in use"))
+        from . import people
+        self.config_findings += people.validate_config(self)
         self.manifests = {}
         for n in self.steer_names("modules"):
             f = self.steer_path(f"modules/{n}/module.yaml")
@@ -76,6 +87,11 @@ class Repo:
         self.folders = self.load_folders()
 
     # -- the two steering layers ---------------------------------------------------------
+    def config_source(self, dotted):
+        """(file, line) that supplied a config key, e.g. `modules.enabled`; None for a key nobody sets."""
+        path = tuple(dotted.split("."))
+        return self.config_sources.get(path) or next((v for q, v in self.config_sources.items() if q[:len(path)] == path), None)
+
     def seed_ws(self):
         """The project's .ws is generated here the first time the tool runs: its settings start as copies of the shipped ones."""
         src = self.base / ".ws"

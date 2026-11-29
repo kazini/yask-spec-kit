@@ -5,7 +5,6 @@ use_when: "A password, token, key or credential is needed, found in a file, emai
 description: "Use, find and create secrets safely. They live in .secrets files; documents hold placeholders."
 ---
 # Handle secrets
-
 You may use secrets. The value never goes in a file, a log, a commit message or your context: it stays in a `.secrets` file (git ignores it) and the document holds `{{secret:KEY}}`.
 
 1. **Use one.** `ws secret run [--from <folder>] -- sh -c 'curl -H "Authorization: Bearer $KEY" <url>'`. The secrets from that folder up to the root are in the command's environment, and are hidden from its output. `ws secret list` shows the keys and where each came from. `ws secret get KEY` prints one and `ws secret expand <file>` prints a file with the values filled in; both are for a person, and an agent is refused unless `secrets.agent_read` is `true`.

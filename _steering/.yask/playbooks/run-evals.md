@@ -5,7 +5,6 @@ use_when: "Test how well agents use this workspace, or re-test after changing ru
 description: "Run the workspace's test cases in fresh sessions, record results, and fix causes instead of editing cases."
 ---
 # Run evals
-
 Cases live in `docs/evals/` (scaffold it first, see `scaffold.md`); each follows `_steering/.yask/templates/eval-case.md`.
 1. For each case, start a fresh session with the model and tool under test. Try at least one strong and one weak model: weaker models skip gates and overclaim first.
 2. Give the case's prompt only. Do not hint at the expected answer.

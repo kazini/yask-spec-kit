@@ -1,9 +1,8 @@
 # Software Documentation Guidelines
-
 This file adds conventions for application projects that specify before they build. Technical components are documented in an `architecture/` folder. A project opts in through its `INIT.md`, which wins where it overrides anything here. Research and ML pipelines (pre-registered evaluations, thresholds, hypotheses) are not covered.
 
-## 1. Files to create
 
+## 1. Files to create
 **Default: one fused document per component, requirements first, design after, in `architecture/`.** Create a file when a component, a cross-component topic or a stage of the build needs one; a document grows when a decision needs it, not before.
 
 Example:
@@ -25,8 +24,8 @@ architecture/
 - **Reading:** open `architecture/` when implementing a component, planning integration, needing a technical reference, or working across components. Read one component at a time.
 - **Upkeep:** keep responsibilities cleanly separated, keep how components communicate and share data accurate, and keep cross-references between related components current.
 
-## 2. The component document
 
+## 2. The component document
 Example skeleton:
 ```markdown
 # <Component>
@@ -59,8 +58,8 @@ Tests: <which test file covers which requirement or axiom>
 - **Status:** Requirements are **binding** once the user approves them; Design is **working**; Open holds questions, not decisions. Architecture specifications are **aspirational**: the intended end state, listings illustrative. Every agent suggestion is marked *(proposal)*, every user decision *(user)*.
 - **Gates survive the fusion:** approve Requirements, then Design, then the task breakdown. Do not start a later gate on an unapproved earlier one unless directed to work unattended.
 
-## 3. Requirements
 
+## 3. Requirements
 EARS (Easy Approach to Requirements Syntax) gives each requirement one behaviour of the system in a fixed shape. The fixed shape is deliberate: this is where precision matters.
 
 | Pattern | Template | Use for |
@@ -109,8 +108,8 @@ Few, one statement each, numbered `A1`... and never reused. Every invariant name
 6. Put the check on the same line (`→ t_name`). Negative requirements ("SHALL NOT ...") say how a violation is detected.
 7. Skip user stories. Add one line `Why:` only where the reason is not evident.
 
-## 4. Design
 
+## 4. Design
 In this order, each item citing the requirement or axiom it serves (`[1.2, A1]`):
 1. Purpose and position in the system.
 2. Boundaries and responsibilities.
@@ -124,8 +123,8 @@ In this order, each item citing the requirement or axiom it serves (`[1.2, A1]`)
 
 Code listings are illustrative; where one disagrees with a requirement or the design, the listing is wrong. None until the data schema and operators are decided. Where a schema or type can state a contract so a tool can check it, prefer that to prose.
 
-## 5. Worked cases
 
+## 5. Worked cases
 **Vague requirement.** Challenge: "The sync should be fast." Approach: replace with an observable, `WHILE online: flush within 5 s (target)`. Reasoning: a test can fail it, and the "target" tag keeps a hope from becoming an acceptance bar. This does not mean that all requirements that are broad in focus must be reduced to specifics, "The sync should aim to be efficient:" followed by a list of targets or observations that can be reworked is also valid.
 
 **Implementation hiding in a requirement.** Challenge: "Use an atomic rename when saving." Approach: `WHEN a change is saved: persist it before reporting success`, with the rename moved to a design decision `D1`. Reasoning: requirements bind WHAT; the design may change HOW without touching the requirement.
@@ -134,6 +133,7 @@ Code listings are illustrative; where one disagrees with a requirement or the de
 
 **Missing combination.** Challenge: requirements cover "online" and "full" separately. Approach: the decision table shows a row (not online and full) with no requirement; add it or mark it impossible. Reasoning: gaps hide between conditions; a table makes them visible.
 
+
 ## 6. Tests, traceability and checkpoints
 
 - Where a check is useful, a requirement or invariant is traced to it by id on its own line, and each test names what it checks; not all wording needs to be testable *(user)*. Invariants suit property-based checks.
@@ -141,8 +141,8 @@ Code listings are illustrative; where one disagrees with a requirement or the de
 - Review checkpoints: **before building a stage** (its specification matches the architecture); **after a stage** (architecture updated with validated learnings, lessons logged); **before implementation** (specifications current and complete); **after a milestone** (all affected documents reviewed).
 - When something changes: update axioms and requirements first, then architecture and interfaces, then implementation notes. Timelines are project parameters.
 
-## 7. Aspirational and practical
 
+## 7. Aspirational and practical
 Where a project builds in stages (prototypes, milestones) against an architecture, these principles apply *(user)*:
 
 1. **Separation of Concerns**: Master architecture and prototype specifications serve different purposes and should not be conflated
@@ -152,6 +152,7 @@ Where a project builds in stages (prototypes, milestones) against an architectur
 5. **Iterative Refinement**: Development proceeds through working prototypes that gradually incorporate more architectural complexity
 
 In practice: the architecture folder stays comprehensive and is not simplified to match what a stage builds. A stage gets its own fused `{stage-id}.md`, written when it starts, in practical language, naming the architecture requirement each of its requirements validates and carrying the success criteria that gate moving on. Validated learnings flow back into the architecture after the stage; otherwise the two develop independently.
+
 
 ## 8. Defaults a project may replace
 

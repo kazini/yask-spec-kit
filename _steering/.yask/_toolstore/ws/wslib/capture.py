@@ -288,15 +288,18 @@ def _promote(repo, a):
         ref = None
         iid = new_id(repo, "o")
         lines = sessions.load(repo, ITEMS)
-        attrs = {"type": plan["type"], "for": "@" + (a.for_ or user).lstrip("@"), "src": src}
-        line = "- " + render_item(desc, iid, attrs)
+        attrs = {"type": plan["type"]}
+        if a.for_:      # `for=` only for a named addressee; unassigned work shows for everyone
+            attrs["for"] = "@" + a.for_.lstrip("@")
+        attrs["src"] = src
+        line = "- " + render_item(desc, iid, attrs, "lead")
         lines.insert(sessions.section_end(lines, "## Open"), line)
         atomic_write(repo.abs(ITEMS), "\n".join(lines))
         ref = iid
     elif typ == "task":
         iid = new_id(repo, "t")
         lines = sessions.load(repo, TASKS)
-        line = "- " + render_item(desc, iid, {"for": "@" + (a.for_ or user).lstrip("@"), "st": "OPEN"})
+        line = "- " + render_item(desc, iid, {"for": "@" + a.for_.lstrip("@")} if a.for_ else {}, "lead")
         lines.insert(sessions.section_end(lines, "## Tasks"), line)
         atomic_write(repo.abs(TASKS), "\n".join(lines))
         ref = iid

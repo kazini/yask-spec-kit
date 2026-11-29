@@ -52,13 +52,13 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
-      # build_release.py first syncs root LICENSE and README.md -> .yask/LICENSE and .yask/YASK.md when missing or different; NOTICE ships from the layer.
+      # .dev_yask/scripts/build_release.py first syncs root LICENSE and README.md -> .yask/LICENSE and .yask/YASK.md when missing or different; NOTICE ships from the layer.
       # Build before touching the release: a failed build must not break an existing good release.
       - name: Build release files
         shell: bash
         run: |
           set -euo pipefail
-          python3 .dev_yask/build_release.py --out dist
+          python3 .dev_yask/scripts/build_release.py --out dist
           ls -l dist
 
       # The build already refuses a zip with wrong modes. This unpacks the real release zip with unzip, which keeps stored modes, and runs

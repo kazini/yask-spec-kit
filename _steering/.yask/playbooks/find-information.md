@@ -5,7 +5,6 @@ use_when: "Find or look up anything in the workspace or code: what was decided, 
 description: "Find the right document, section or symbol with the least reading: descriptions, search, outline, links, then the source section."
 ---
 # Find information
-
 Tools: `ws map`, `ws brief`, `ws find`, `ws outline`, `ws section`, `ws related`, `ws impact`. Each step has a manual fallback.
 1. Start from descriptions, not files. `ws map <path>`, or `grep -rH -m1 '^description:' <path>`. Look in `docs/` first, then `_workboard/` if `docs/` lacks the answer; `.archive/` only when asked.
 2. Get a read-set. `ws brief <topic>` returns the sections to read with their sizes. Without it, use the next two steps.

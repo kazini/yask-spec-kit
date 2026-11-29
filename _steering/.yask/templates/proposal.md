@@ -11,14 +11,18 @@ reviewer:
 ---
 # Proposal: <title>
 
+
 ## What
 <the proposed item, stated plainly>
+
 
 ## Evidence
 <quotes or paraphrases with source anchors, each as path#Lnn>
 
+
 ## Not found
 <what the source does not say, so nobody fills the gap by guessing>
+
 
 ## Suggested filing
 <who it is for, the document, and the task or open item text if approved>

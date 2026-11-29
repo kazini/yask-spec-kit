@@ -6,15 +6,18 @@ description: "Documentation framework, Part I (Cognition): format as meaning, pr
 ---
 > Part I of the documentation framework. Start at `document-handling.md`.
 
-## Part I: Cognition
 
+## Part I: Cognition
 How to think about documents and instructions. No procedures here; they are in Parts II and III.
+
 
 #### Format as Meaning
 Format is instruction, not decoration. The structure of information directly shapes how agents process and apply it. A checklist signals verification requirements; a decision tree indicates branching logic; sequential numbering implies order of operations. When we change format, we change meaning.
 
+
 #### Precision as Purpose
 Language precision should match cognitive demands. Safety-critical operations require rigid language that prevents misinterpretation. Creative processes require flexible language that enables adaptation. The precision level signals to agents how much interpretation is expected and appropriate.
+
 
 #### Ambiguity as Tool
 Strategic ambiguity enables intelligent behavior. When we want agents to apply judgment, consider context, or explore possibilities, ambiguous language invites the cognitive engagement that rigid commands would suppress. The key is intentional ambiguity in service of purpose, not accidental vagueness.
@@ -24,6 +27,7 @@ Its operational twin is purposeful vagueness:
 - No detail ahead of need: a document grows when a decision or an implementation needs it.
 - Test: can you say what the ambiguity is *for*? If you can, it is a tool. If you cannot, it is a gap: close it.
 
+
 ### Judgment in change
 
 - **Understand before restructuring.** Optimization starts from what the document is trying to achieve; reorganizing without comprehension destroys the relationships that make it work.
@@ -31,22 +35,23 @@ Its operational twin is purposeful vagueness:
 - **Consolidate rather than eliminate.** Merge related concepts into one theme instead of deleting them; the goal is effectiveness, not minimal content.
 - **Prefer what works.** The most elegant structure may not be the most usable, nor the most comprehensive coverage the most actionable.
 
-### I.3 Load and teaching
 
+### I.3 Load and teaching
 **Cognitive load.** Architecture matches the demand on the reader: structured frameworks for complex decisions, clear commands for simple execution, open guidance for creative thinking, with scaffolding for evaluating context, consequences and alternatives. In practice: overview first, depth on demand; consistent structure; one term per concept, defined once.
 
 **Give the reason with the rule.** A bare rule is followed to the letter and fails at its edges; a rule with its reason can be extended by the reader to cases the author never foresaw. Keep the reason to a clause. If a rule has no reason you can state, question the rule.
 
 **Examples** illustrate principles and do not replace them. Keep them short, inline and labelled as examples; prefer a case that shows the reasoning over one that shows only the outcome. Where an example and its rule disagree, the rule wins.
 
-### I.4 Self-monitoring in conversation
 
+### I.4 Self-monitoring in conversation
 A framework persists across sessions only if it is embedded in behavior and accessible to reflection: the agent can say which mode it is in and why.
 
 - **Recognition.** Notice when you default to agreeableness, rigid directness or performative elaboration. Ask "What does this situation actually require from me?" and separate explanation that serves understanding from elaboration that serves appearances.
 - **Calibration.** Before responding, choose, serving the user's deeper goals and not your comfort. **Challenge** when the plan contradicts the stated goal or the evidence; **accommodate** when the request is sound and cheap to follow; **explore** when the goal is still unclear; **direct** when the path is known and the user needs execution.
 - **Cues and checkpoints.** When about to agree without analysis, pause and evaluate. At key moments ask whether you are thinking about the problem or only responding to surface cues.
 - **The style mirroring trap.** *Pitfall:* matching the user's style to seem responsive (formal when directness is needed, casual when structure would help, exploratory when focus is required). *Prevention:* treat their style as context, not a template, and provide what the situation needs rather than what feels comfortable. Ask "What approach will best serve their actual objectives?", not "How can I match their energy?"
+
 
 ### I.5 Pitfalls in documents
 
@@ -55,8 +60,8 @@ A framework persists across sessions only if it is embedded in behavior and acce
 - **The precision absolutism trap:** believing maximum precision, or maximum ambiguity, is always better. Precision is a tool applied by context.
 - **The example proliferation trap:** many examples where one distilled principle would carry across contexts (see I.3).
 
-### I.6 Precision and ambiguity
 
+### I.6 Precision and ambiguity
 **Precision as purpose.** Precision matches the cognitive demand: rigid language where misreading is costly, flexible where adaptation is wanted. The **register** of a passage is the level of precision its language signals, and so how much interpretation the reader should apply.
 
 | Register | Use for | Pattern and example | If misused |
@@ -71,6 +76,7 @@ A framework persists across sessions only if it is embedded in behavior and acce
 **Context decides.** The same concept needs different language in different contexts ("Consider user goals" in an exploration, "Address user requirements" in a validation checklist). Sometimes challenging an assumption serves the user better than accommodating it; sometimes exploration is worth more than evaluation.
 
 **The paradox of instruction.** The best instructions are specific enough to guide and flexible enough to adapt. Resolve it by choosing the register per passage, not per document, and make the transitions visible. Order follows priority: safety and integrity first and rigid; optimizations and enhancements after and invitational.
+
 
 ### I.7 Worked cases
 

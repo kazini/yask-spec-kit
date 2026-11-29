@@ -3,7 +3,6 @@ kind: steering
 description: "How the documentation playbooks apply in this workspace."
 ---
 # Knowledge module notes
-
 Workspace adaptations of the documentation playbooks (`document-handling.md` routes them); a project may override them in `AGENTS.md`. Folder roles, dates, status marks and generated lists are owned by `AGENTS.md`, `conventions.md` and `document-format.md`.
 
 - **Parameters.** Priority timelines and similar settings go in `AGENTS.md`.

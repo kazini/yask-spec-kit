@@ -1,8 +1,8 @@
 # Documentation Framework
-
 How a project's documents and instructions are thought about, written, edited and kept consistent. The file follows its own advice: summary first, depth in layers, each theme in one place, reasons with the rules.
 
 A project's `INIT.md` holds its own document map, names and exceptions, and wins where it says so. Rules that are not about documents (sandbox, machines, secrets, tools) live elsewhere. Software projects add [SOFTWARE_DOCUMENTATION_GUIDELINES.md](SOFTWARE_DOCUMENTATION_GUIDELINES.md).
+
 
 ## In short
 
@@ -17,8 +17,8 @@ A project's `INIT.md` holds its own document map, names and exceptions, and wins
 9. Verify a change by cold read: a fresh reader holding only the document should be able to act correctly.
 10. Notice when you agree, mirror or elaborate out of habit rather than need.
 
-## Where to read
 
+## Where to read
 | If you are | Read |
 |---|---|
 | writing a new document | I.1, I.3, I.6, II.3, Part III |
@@ -31,15 +31,18 @@ Before a major rewrite, or on first use, read Parts I and II whole, and III.5.
 
 ---
 
-## Part I: Cognition
 
+## Part I: Cognition
 How to think about documents and instructions. No procedures here; they are in Parts II and III.
+
 
 #### Format as Meaning
 Format is instruction, not decoration. The structure of information directly shapes how agents process and apply it. A checklist signals verification requirements; a decision tree indicates branching logic; sequential numbering implies order of operations. When we change format, we change meaning.
 
+
 #### Precision as Purpose
 Language precision should match cognitive demands. Safety-critical operations require rigid language that prevents misinterpretation. Creative processes require flexible language that enables adaptation. The precision level signals to agents how much interpretation is expected and appropriate.
+
 
 #### Ambiguity as Tool
 Strategic ambiguity enables intelligent behavior. When we want agents to apply judgment, consider context, or explore possibilities, ambiguous language invites the cognitive engagement that rigid commands would suppress. The key is intentional ambiguity in service of purpose, not accidental vagueness.
@@ -49,6 +52,7 @@ Its operational twin is purposeful vagueness:
 - No detail ahead of need: a document grows when a decision or an implementation needs it.
 - Test: can you say what the ambiguity is *for*? If you can, it is a tool. If you cannot, it is a gap: close it.
 
+
 ### Judgment in change
 
 - **Understand before restructuring.** Optimization starts from what the document is trying to achieve; reorganizing without comprehension destroys the relationships that make it work.
@@ -56,22 +60,23 @@ Its operational twin is purposeful vagueness:
 - **Consolidate rather than eliminate.** Merge related concepts into one theme instead of deleting them; the goal is effectiveness, not minimal content.
 - **Prefer what works.** The most elegant structure may not be the most usable, nor the most comprehensive coverage the most actionable.
 
-### I.3 Load and teaching
 
+### I.3 Load and teaching
 **Cognitive load.** Architecture matches the demand on the reader: structured frameworks for complex decisions, clear commands for simple execution, open guidance for creative thinking, with scaffolding for evaluating context, consequences and alternatives. In practice: overview first, depth on demand; consistent structure; one term per concept, defined once.
 
 **Give the reason with the rule.** A bare rule is followed to the letter and fails at its edges; a rule with its reason can be extended by the reader to cases the author never foresaw. Keep the reason to a clause. If a rule has no reason you can state, question the rule.
 
 **Examples** illustrate principles and do not replace them. Keep them short, inline and labelled as examples; prefer a case that shows the reasoning over one that shows only the outcome. Where an example and its rule disagree, the rule wins.
 
-### I.4 Self-monitoring in conversation
 
+### I.4 Self-monitoring in conversation
 A framework persists across sessions only if it is embedded in behavior and accessible to reflection: the agent can say which mode it is in and why.
 
 - **Recognition.** Notice when you default to agreeableness, rigid directness or performative elaboration. Ask "What does this situation actually require from me?" and separate explanation that serves understanding from elaboration that serves appearances.
 - **Calibration.** Before responding, choose, serving the user's deeper goals and not your comfort. **Challenge** when the plan contradicts the stated goal or the evidence; **accommodate** when the request is sound and cheap to follow; **explore** when the goal is still unclear; **direct** when the path is known and the user needs execution.
 - **Cues and checkpoints.** When about to agree without analysis, pause and evaluate. At key moments ask whether you are thinking about the problem or only responding to surface cues.
 - **The style mirroring trap.** *Pitfall:* matching the user's style to seem responsive (formal when directness is needed, casual when structure would help, exploratory when focus is required). *Prevention:* treat their style as context, not a template, and provide what the situation needs rather than what feels comfortable. Ask "What approach will best serve their actual objectives?", not "How can I match their energy?"
+
 
 ### I.5 Pitfalls in documents
 
@@ -80,8 +85,8 @@ A framework persists across sessions only if it is embedded in behavior and acce
 - **The precision absolutism trap:** believing maximum precision, or maximum ambiguity, is always better. Precision is a tool applied by context.
 - **The example proliferation trap:** many examples where one distilled principle would carry across contexts (see I.3).
 
-### I.6 Precision and ambiguity
 
+### I.6 Precision and ambiguity
 **Precision as purpose.** Precision matches the cognitive demand: rigid language where misreading is costly, flexible where adaptation is wanted. The **register** of a passage is the level of precision its language signals, and so how much interpretation the reader should apply.
 
 | Register | Use for | Pattern and example | If misused |
@@ -97,6 +102,7 @@ A framework persists across sessions only if it is embedded in behavior and acce
 
 **The paradox of instruction.** The best instructions are specific enough to guide and flexible enough to adapt. Resolve it by choosing the register per passage, not per document, and make the transitions visible. Order follows priority: safety and integrity first and rigid; optimizations and enhancements after and invitational.
 
+
 ### I.7 Worked cases
 
 - **Safety-critical instructions.** *Challenge:* compliance without brittleness. *Approach:* absolute language ("NEVER") with a constructive alternative ("try alternative methods"). *Reasoning:* safety needs non-negotiable boundaries, but effectiveness needs an adaptive response when the primary approach fails.
@@ -105,12 +111,12 @@ A framework persists across sessions only if it is embedded in behavior and acce
 
 ---
 
-## Part II: Method
 
+## Part II: Method
 How to proceed: loops and procedures. The reasons are in Part I.
 
-### II.1 Two loops
 
+### II.1 Two loops
 **The thinking loop** (each decision or response):
 1. **Surface** (what is asked?), **Functional** (what cognitive work is needed?), **Strategic** (what serves the deeper objective?), **Metacognitive** (how am I thinking about this?).
 2. Calibrate (I.4), then act.
@@ -125,8 +131,8 @@ How to proceed: loops and procedures. The reasons are in Part I.
 
 Exit when the change serves its purpose and verification passes; further polish is the optimization trap.
 
-### II.2 Procedures for change
 
+### II.2 Procedures for change
 **When something changes:** follow the document loop (II.1).
 
 **Priority** (a project may restate it): **high** is anything others depend on (decisions, interfaces, rules, broken links); **medium** is refinements and internals; **low** is examples, formatting and cross-references after reorganizing. Timelines (such as "within 48 hours") are project parameters, stated in `INIT.md` if wanted.
@@ -135,8 +141,8 @@ Exit when the change serves its purpose and verification passes; further polish 
 
 **Proposing a change** (a structure, mechanism, schema, flow or rule) states, in order: (1) **existing coverage**, cited as `file § section` after reading it in full, or what was searched; (2) **delta**: extends it, replaces it (and why), or is new; (3) **reason** and evidence; (4) **impact** on documents and components; (5) **open questions**. A proposal that corrects an earlier one says so. Unconfirmed proposals are marked *(proposal)* in the document that carries them and listed with the pending decisions.
 
-### II.3 Reading and writing literally
 
+### II.3 Reading and writing literally
 The documents are the whole record; the conversation they came from may no longer exist.
 
 1. **Read literally.** Read a document completely before you describe, extend, contradict or summarize it; headings, first lines and search hits are not reading. Say which documents you read in full and which you did not. *Why:* earlier sessions skimmed from headings and first lines and described documents wrongly.
@@ -148,9 +154,10 @@ The documents are the whole record; the conversation they came from may no longe
 
 ---
 
-## Part III: Format
 
+## Part III: Format
 The rules for a project's record. Documents are a project's memory and the first thing a fresh session pays for in context; they stay useful only if each fact has one home.
+
 
 ### III.1 One home per fact
 
@@ -169,8 +176,8 @@ The rules for a project's record. Documents are a project's memory and the first
 
 A project may add labels (for example *binding*, *aspirational*, *working*, *steering*, *state*, *navigation*) and lists them in its map.
 
-### III.2 Roles and where a fact goes
 
+### III.2 Roles and where a fact goes
 Avoid unnecessary documents; a project omits the roles it does not need. A new fact goes to the role that receives it; one that fits two follows III.1.
 
 | Role | Holds | Receives |
@@ -189,6 +196,7 @@ A cross-project directive goes in the shared steering document.
 
 *Why:* a fixed home makes a fact findable by a fresh session with no memory of where you put it.
 
+
 ### III.3 History and dates
 
 - Dates and times appear only in the log, in the project's format, taken from the system clock and never typed by hand.
@@ -197,8 +205,8 @@ A cross-project directive goes in the shared steering document.
 
 *Why:* stale duplicates and dated banners mislead agents into treating old text as current.
 
-### III.4 Edit hygiene
 
+### III.4 Edit hygiene
 Length has no cap; hygiene is the standard: one home per fact, no stale or duplicated text, the right placement. Every time you edit a document:
 - [ ] Check who else is editing; keep a backup (version control or a backup folder); change the document in one read-modify-write step; do not restructure a document another session is editing.
 - [ ] **Curate as you add:** check whether older text is now superseded, finished or redundant, and remove or archive it in the same edit.
@@ -208,8 +216,8 @@ Length has no cap; hygiene is the standard: one home per fact, no stale or dupli
 - [ ] **Suggestions** (candidate tools, options) get a brief mention with the reason they might help, and are not evaluated until needed.
 - [ ] **Never write** a hand-typed timestamp, diary narration, tooling or documentation work in a run log, or a secret.
 
-### III.5 Writing and optimizing documents
 
+### III.5 Writing and optimizing documents
 **Purpose analysis.** Before writing or changing anything, understand:
 - **Reader and moment:** who reads it, and when (startup, on demand, once).
 - **What cognitive work** does the document enable, and **what decision or action** does it support?
@@ -247,6 +255,6 @@ Whatever the type, read the whole document before you restructure, describe, sum
 
 ---
 
-## Conclusion
 
+## Conclusion
 Document design is about enabling effective thinking and action. The best documents create the conditions for intelligent behavior rather than prescribing specific responses. The goal is not perfect documents, but documents that enable perfect thinking about the problems they address.

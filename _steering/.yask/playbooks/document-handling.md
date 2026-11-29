@@ -5,7 +5,6 @@ use_when: "Decide which document rule applies: writing, wording, changing or fin
 description: "Entry point for the document modules: which playbook to use for each documentation task."
 ---
 # Document handling
-
 Use this to pick a module, not as a rulebook. A project's `AGENTS.md` names owners and wins where it says so; rules that are not about documents live elsewhere. Software projects add `software-standards.md`. Adaptations are in `_steering/.yask/modules/knowledge/README.md`.
 
 | Need | Module |
@@ -15,6 +14,7 @@ Use this to pick a module, not as a rulebook. A project's `AGENTS.md` names owne
 | Change or review, assess impact, propose, read literally | `document-method.md` |
 
 Start with `document-format.md` for any new document or README. Open another module only for its named need; none has to be read in order.
+
 
 ## Section map
 Use `ws outline <file>` to see headings and `ws section <file> '<heading>'` for a refresher. Read the whole document before changing or restructuring it.

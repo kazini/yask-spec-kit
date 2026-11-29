@@ -13,8 +13,7 @@ from .repo import read_fm, slug
 HEAD = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 TICK = re.compile(r"`([^`\n]+)`")
-LABEL_ID = re.compile(r"\{#([tolr]-[0-9a-f]{4})\b")
-ID_REF = re.compile(r"\b([tolrm]-[0-9a-f]{4})\b")
+from .idsyntax import ID_REF, LABEL_ID, declared_ids  # noqa: E402  (ids of every configured kind, in both spellings)
 REQ_DEF = re.compile(r"^#{2,4}\s+([A-Z][A-Z0-9]{0,5}-\d+(?:\.\d+)*)\b")
 REQ_REF = re.compile(r"\b([A-Z][A-Z0-9]{0,5}-\d+(?:\.\d+)*)\b")
 STOP = set("the a an of to in on for and or is are be it this that with as by at from how what when where which do does i you we".split())
@@ -199,8 +198,8 @@ class Index:
             cur = db.execute("insert into sections(sid,path,heading,level,l1,l2,size,first) values (?,?,?,?,?,?,?,?)",
                              (s["sid"], s["path"], s["heading"], s["level"], s["l1"], s["l2"], len(s["text"].encode()), s["first"]))
             db.execute("insert into sfts(rowid,heading,body,meta) values (?,?,?,?)", (cur.lastrowid, s["heading"], s["text"], s["meta"]))
-            for m in LABEL_ID.finditer(s["text"]):
-                defs[m.group(1)] = s["sid"]
+            for did in declared_ids(s["text"]):
+                defs[did] = s["sid"]
             m = REQ_DEF.match(s["text"].split("\n", 1)[0])
             if m:
                 defs[m.group(1)] = s["sid"]

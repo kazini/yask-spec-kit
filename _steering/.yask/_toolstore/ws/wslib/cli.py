@@ -4,7 +4,7 @@ import os
 import signal
 import sys
 
-from . import __version__, auto, capture, checks, codemap, collab, delegate, folders, gitops, hygiene, orient, retention, review, secrets, sessions, steering, update
+from . import __version__, auto, capture, checks, codemap, collab, delegate, folders, gitops, hygiene, orient, people, retention, review, secrets, sessions, steering, update
 from .repo import Repo, WsError
 from .util import flag
 
@@ -53,13 +53,20 @@ def build():
     add("start", sessions.cmd_start, "resume brief")
     add("status", sessions.cmd_status, "tasks by state, ready and blocked, stale, open items")
 
-    p = add("log", sessions.cmd_log, "merged timeline; `log add` appends")
+    p = add("log", sessions.cmd_log, "merged timeline; `log add` appends, `log item` appends to an Item Log")
     p.add_argument("--last", type=int, default=20); p.add_argument("--since"); p.add_argument("--author"); p.add_argument("--task")
     p.add_argument("--condense", metavar="ID"); p.add_argument("--apply", action="store_true")
     ls = p.add_subparsers(dest="logcmd")
     q = ls.add_parser("add", help="append a stamped line to today's file")
     q.add_argument("text", nargs="+"); q.add_argument("--type", default="note"); q.add_argument("--task"); q.add_argument("--agent", action="store_true")
     q.add_argument("--folds", metavar="IDS", help="replace these earlier lines (log ids, or a t-/o-/m- id for every line about it) with this one")
+    q.add_argument("--json", action="store_true", default=argparse.SUPPRESS); q.add_argument("--you", default=argparse.SUPPRESS)
+    q = ls.add_parser("item", help="append a stamped work-log line to an Item Log section of a document")
+    q.add_argument("ids", help="item ids as a cite, e.g. t-a43a/cb18"); q.add_argument("text", nargs="+")
+    q.add_argument("--file", help="document holding the Item Log (default: item_log.file in config)")
+    q.add_argument("--section", help="heading of the Item Log section (default: item_log.section, else 'Item log')")
+    q.add_argument("--at", help="an explicit UTC stamp (YYYY-MM-DD, ...THH:MMZ or ...THH:MM:SSZ); never in the future")
+    q.add_argument("--dry-run", action="store_true", help="show the line and where it goes; write nothing")
     q.add_argument("--json", action="store_true", default=argparse.SUPPRESS); q.add_argument("--you", default=argparse.SUPPRESS)
     q = ls.add_parser("set", help="correct one of your lines in place by its id; keeps stamp and id")
     q.add_argument("id"); q.add_argument("text", nargs="+"); q.add_argument("--type"); q.add_argument("--agent", action="store_true")
@@ -69,10 +76,11 @@ def build():
         p = add(name, fn, "tasks.md" if name == "task" else "_workboard/open-items.md")
         sp = p.add_subparsers(dest=word, required=True)
         q = sp.add_parser("add"); q.add_argument("text", nargs="+"); q.add_argument("--for", dest="for_")
+        q.add_argument("--due"); q.add_argument("--pri", choices=checks.LEVEL); q.add_argument("--ext", choices=checks.LEVEL); q.add_argument("--sev", choices=checks.LEVEL)
         if name == "task":
-            q.add_argument("--touching"); q.add_argument("--requires"); q.add_argument("--due"); q.add_argument("--prio", choices=["high", "med", "low"]); q.add_argument("--ms")
+            q.add_argument("--touching"); q.add_argument("--requires"); q.add_argument("--required-by", dest="required_by"); q.add_argument("--ms")
         else:
-            q.add_argument("--type", default="question"); q.add_argument("--src"); q.add_argument("--due"); q.add_argument("--sev", choices=["high", "med", "low"])
+            q.add_argument("--type", default="question"); q.add_argument("--src"); q.add_argument("--required-by", dest="required_by")
         q = sp.add_parser("set"); q.add_argument("id"); q.add_argument("kv", nargs="*"); q.add_argument("--text", nargs="+"); q.add_argument("--agent", action="store_true")
         q = sp.add_parser("done"); q.add_argument("id"); q.add_argument("--outcome"); q.add_argument("--agent", action="store_true")
         for qq in sp.choices.values():
@@ -105,6 +113,16 @@ def build():
     q = fs_.add_parser("remove"); q.add_argument("path")
     q = fs_.add_parser("rename"); q.add_argument("path"); q.add_argument("new"); q.add_argument("--apply", action="store_true")
     for qq in fs_.choices.values():
+        qq.add_argument("--json", action="store_true", default=argparse.SUPPRESS); qq.add_argument("--you", default=argparse.SUPPRESS)
+    p = add("people", people.cmd_people, "people registry: folders are members; list, sync, enable, disable, remove")
+    p.set_defaults(pcmd="list")
+    ps_ = p.add_subparsers(dest="pcmd")
+    ps_.add_parser("list")
+    q = ps_.add_parser("sync"); q.add_argument("--apply", action="store_true")
+    for n_ in ("enable", "disable"):
+        q = ps_.add_parser(n_); q.add_argument("name"); q.add_argument("--apply", action="store_true")
+    q = ps_.add_parser("remove"); q.add_argument("name"); q.add_argument("--apply", action="store_true"); q.add_argument("--yes-remove", action="store_true")
+    for qq in ps_.choices.values():
         qq.add_argument("--json", action="store_true", default=argparse.SUPPRESS); qq.add_argument("--you", default=argparse.SUPPRESS)
     p = add("squash", collab.cmd_squash, "group unpushed commits by task, area and wip/fixup; --apply rewrites them locally, --undo restores"); p.add_argument("--base"); p.add_argument("--apply", action="store_true"); p.add_argument("--undo", action="store_true")
     p = add("restore", auto.cmd_restore, "autosaved snapshots of uncommitted work; give a path to bring a file back (--apply)"); p.add_argument("path", nargs="?"); p.add_argument("--from", dest="src"); p.add_argument("--apply", action="store_true")
@@ -185,7 +203,14 @@ def main(argv=None):
             if getattr(repo, "_update_applied", False):
                 repo = Repo(a.root)         # shipped files or .ws settings changed without a re-exec
             auto.run(repo, a.cmd, is_git=is_git)   # heal, close leftovers, snapshot work: silent unless it acts
-        return a.func(repo, a) or 0
+        creates_person = ((a.cmd == "log" and getattr(a, "logcmd", None) == "add")
+                          or (a.cmd == "scaffold" and str(getattr(a, "target", "")).startswith("_workboard/people/")))
+        before = people.folder_names(repo) if creates_person else None
+        code = a.func(repo, a) or 0
+        if before is not None and code in (0, 1) and people.folder_names(repo) != before:
+            people.sync(repo, apply=True)
+            print("ws: note: synced the new person folder into people: in _steering/.ws/config.yaml", file=sys.stderr)
+        return code
     except WsError as e:
         print(f"ws: {e}", file=sys.stderr)
         return e.code

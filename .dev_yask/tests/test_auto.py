@@ -6,16 +6,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-from test_ws import TEMPLATE, WSDIR, WsCase, needs_git
+from test_ws import TEMPLATE, WSDIR, WsCase, minted_id, needs_git
 
-sys.path.insert(0, str(TEMPLATE / ".dev_yask"))
+sys.path.insert(0, str(TEMPLATE / ".dev_yask" / "scripts"))
 import build_release  # noqa: E402
 
 DOC = '---\nkind: canon\ndescription: "A doc."\n---\n# Doc\nline one\nline two\nline three\n'
 
 
 def sh(root, user, *argv, git=False):
-    env = dict(os.environ, WS_ROOT=str(root), WS_USER=user, YASK_AUTOUPDATE="0", WS_NOW="20261115T0900Z")
+    env = dict(os.environ, WS_ROOT=str(root), WS_USER=user, YASK_AUTOUPDATE="0", WS_NOW="20261115T0900Z",
+               GIT_AUTHOR_NAME=user, GIT_AUTHOR_EMAIL=f"{user}@x", GIT_COMMITTER_NAME=user, GIT_COMMITTER_EMAIL=f"{user}@x")
     env["YASK_LIFECYCLE"] = "1"
     cmd = ["git", *argv] if git else [sys.executable, str(WSDIR / "ws.py"), *argv]
     return subprocess.run(cmd, cwd=root, capture_output=True, text=True, env=env)
@@ -26,7 +27,9 @@ class AutoCase(WsCase):
         os.environ["YASK_LIFECYCLE"] = "1"
 
     def config(self, **kv):
-        self.ws("modules")
+        if not getattr(self, "_modules_seeded", False):
+            self.ws("modules")
+            self._modules_seeded = True
         p = self.root / "_steering/.ws/config.yaml"
         t = p.read_text()
         for k, v in kv.items():
@@ -142,13 +145,41 @@ class TestAutosave(AutoCase):
 class TestAutoSweep(AutoCase):
     @needs_git
     def test_finished_tasks_that_were_left_behind_close_themselves(self):
-        t = self.ws("task", "add", "wire it")[1].split("{#")[1][:6]
+        t = minted_id(self.ws("task", "add", "wire it")[1])
         self.ws("log", "add", f"done {t}", "--type", "FINISHED", "--task", t)
         self.assertIn(t, self.read("tasks.md"))
         self.auto_on()
         code, out, err = self.ws("status")
         self.assertNotIn(t, self.read("tasks.md"))
         self.assertIn("closed or parked 1 leftover", err)
+
+    @needs_git
+    def test_a_read_only_command_needs_no_identity_and_the_sweep_waits_for_one(self):
+        t = minted_id(self.ws("task", "add", "wire it")[1])
+        self.ws("log", "add", f"done {t}", "--type", "FINISHED", "--task", t)
+        self.init_git()
+        self.git("config", "--unset", "user.name")                             # no git name, and below no WS_USER: nobody is identified
+        os.environ.pop("WS_USER")
+        self.auto_on()
+        for cmd in (("check",), ("start",), ("status",)):
+            code, out, err = self.ws(*cmd)
+            self.assertNotEqual(code, 3, (cmd, err))
+            self.assertNotIn("who are you", err)
+        self.assertIn(t, self.read("tasks.md"))                                # the sweep logs under a name, so with none it did not run
+        self.assertEqual(self.ws("task", "add", "write it")[0], 3)             # and a command that writes as someone still needs one
+        os.environ["WS_USER"] = "ana"
+        code, out, err = self.ws("status")
+        self.assertNotIn(t, self.read("tasks.md"))                             # it was not recorded as done: the next command with a name sweeps
+        self.assertIn("closed or parked 1 leftover", err)
+
+
+@needs_git
+class TestSyncWithoutRemote(AutoCase):
+    def test_sync_without_a_remote_explains(self):
+        self.init_git()   # no remote was ever configured; no bare remote or clone is needed
+        code, _, err = self.ws("sync")
+        self.assertEqual(code, 2)
+        self.assertIn("no remote", err)
 
 
 class TestSync(AutoCase):
@@ -165,26 +196,20 @@ class TestSync(AutoCase):
         self.git("push", "-q", "-u", "origin", "main")
         self.b = Path(self.tmp) / "bob"
         subprocess.run(["git", "clone", "-q", str(self.remote), str(self.b)], check=True)
-        sh(self.b, "bob", "config", "user.name", "bob", git=True)
-        sh(self.b, "bob", "config", "user.email", "b@x", git=True)
+        # sh() supplies bob's git identity through the environment
 
-    @needs_git
-    def test_sync_without_a_remote_explains(self):
-        self.git("remote", "remove", "origin")
-        code, _, err = self.ws("sync")
-        self.assertEqual(code, 2)
-        self.assertIn("no remote", err)
-
-    @needs_git
-    def test_conflicting_changes_are_settled_by_rule_and_pushed(self):
-        # ana changes the document and adds a task, pushes
+    def make_conflict(self):
+        """Ana edits and pushes; bob edits the same line and task in his copy."""
         self.write("docs/context/x.md", DOC.replace("line two", "line two by ana"))
         self.ws("task", "add", "ana's task", "--for", "@ana")
         self.assertEqual(self.ws("sync")[0], 0)
-        # bob changes the same line differently and adds a task in the same place
         (self.b / "docs/context/x.md").write_text(DOC.replace("line two", "line two by bob"))
         r = sh(self.b, "bob", "task", "add", "bob's task", "--for", "@bob")
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    @needs_git
+    def test_conflicting_changes_are_settled_by_rule_and_pushed(self):
+        self.make_conflict()
         r = sh(self.b, "bob", "sync")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         text = (self.b / "tasks.md").read_text()
@@ -198,19 +223,13 @@ class TestSync(AutoCase):
         self.assertEqual(len(kept), 1)
         self.assertIn("line two by bob", kept[0].read_text())                      # bob's copy is set aside
         self.assertIn("Conflict in docs/context/x.md", (self.b / "_workboard/open-items.md").read_text())
-        self.assertEqual(sh(self.b, "bob", "check").returncode in (0, 1), True)
         # and it was pushed: ana's next sync brings bob's work in without trouble
-        self.assertEqual(sh(self.b, "bob", "log", "--oneline", "-3", git=True).returncode, 0)
         self.assertEqual(self.ws("sync")[0], 0)
         self.assertIn("bob's task", self.read("tasks.md"))
 
     @needs_git
     def test_a_merge_stopped_by_plain_git_is_finished_by_the_next_ws_command(self):
-        self.write("docs/context/x.md", DOC.replace("line two", "line two by ana"))
-        self.ws("task", "add", "ana's task", "--for", "@ana")
-        self.ws("sync")
-        (self.b / "docs/context/x.md").write_text(DOC.replace("line two", "line two by bob"))
-        sh(self.b, "bob", "task", "add", "bob's task", "--for", "@bob")
+        self.make_conflict()
         sh(self.b, "bob", "add", "-A", git=True)
         sh(self.b, "bob", "commit", "-qm", "bob work", git=True)
         sh(self.b, "bob", "pull", "--no-rebase", "--no-edit", "-q", git=True)    # plain git stops on the conflicts

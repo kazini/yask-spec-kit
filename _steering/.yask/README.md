@@ -3,8 +3,8 @@ kind: steering
 description: "How shipped and project steering combine, update, and when to enable modules and tools."
 ---
 # Steering
-
 Shipped steering (`_steering/.yask/`) is replaced by releases; project steering (`_steering/`) is yours. Folder roles and front matter are in `conventions.md`; playbooks, templates and modules describe themselves (`ws playbooks`, `ws modules`, `ws map _steering/`).
+
 
 ## Layers
 A path in `_steering/` wins; a missing path falls through to `.yask/`. `ws steering` and `ws map _steering/` show the merge; `AGENTS.md` lists the file in force. Only the tool merges, not a shell command.
@@ -13,11 +13,14 @@ A path in `_steering/` wins; a missing path falls through to `.yask/`. `ws steer
 - `override:` in front matter or yaml switches off shipped paths relative to `_steering/`; `ws steering override` and `ws steering restore` record and reverse it. Tool code is not overridden; add your own under `_steering/_toolstore/`.
 - Git rules stay with what they govern; see `conventions.md`.
 
+
 ## Playbooks and templates
 Front matter and `use_when` follow `conventions.md` and `playbooks/write-playbook.md`. Manual steps work without `ws`; disabled modules are not routed. Templates are copied, filled in and keep their front matter.
 
+
 ## Modules
 `modules/<name>/` holds `module.yaml`, an optional `README.md` and `scaffold/` (starter files copied when a folder is first needed). `modules.enabled` in `.ws/config.yaml` decides which modules apply. A project module goes in `_steering/modules/<name>/` with the same shape; see `modules/core/module.yaml` and `playbooks/scaffold.md`.
+
 
 ## When to enable
 Add structure when the project shows the need.

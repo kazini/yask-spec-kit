@@ -145,23 +145,9 @@ def hex4(used=()):
     raise WsError("could not find an unused id")
 
 
-# -- attribute blocks: `text {#t-ab12 key=value key=value}` -----------------------
-ATTR = re.compile(r"\{#([a-z]-[0-9a-f]{4})((?:\s+[\w-]+=[^\s}]+)*)\}\s*$")
-
-
-def parse_item(line):
-    """(text, id, attrs) for an item line with a trailing attribute block, else None."""
-    m = ATTR.search(line)
-    if not m:
-        return None
-    text = line[:m.start()].rstrip()
-    attrs = dict(a.split("=", 1) for a in m.group(2).split())
-    return text, m.group(1), attrs
-
-
-def render_item(text, iid, attrs):
-    block = " ".join(f"{k}={v}" for k, v in attrs.items() if v not in (None, ""))
-    return f"{text} {{#{iid}{' ' + block if block else ''}}}"
+# -- attribute blocks: `[t-ab12 key=value] text` (leading) or `text {#t-ab12 key=value}` (trailing) ---------------
+# The grammar lives in idsyntax (config-driven, both forms); these names stay here for the modules that import them.
+from .idsyntax import ATTR, parse_item, render_item  # noqa: E402,F401
 
 
 def words(s):

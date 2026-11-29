@@ -5,9 +5,10 @@ from datetime import timedelta
 from pathlib import Path
 
 from . import gen
-from .checks import LOGLINE, ITEM_TYPES, TASK_ST, last_log_mentions, log_files, run_checks, task_lines
+from .checks import LEVEL, LEVEL_RANK, LOGLINE, ITEM_TYPES, last_log_mentions, log_files, run_checks, task_lines
 from .index import ID_REF
 from .repo import WsError, read_fm
+from .idsyntax import Item, grammar, maybe_item, scan_items, valid_status
 from .util import append_text, atomic_write, day, emit, hex4, locked, new_id, now, parse_item, parse_stamp, render_item, stamp, table, warn, words
 
 TASKS, ITEMS = "tasks.md", "_workboard/open-items.md"
@@ -94,6 +95,9 @@ def fold_targets(repo, user, tokens):
 
 def cmd_log(repo, a):
     user = None
+    if getattr(a, "logcmd", None) == "item":
+        from . import itemlog
+        return itemlog.cmd_item(repo, a)
     if getattr(a, "logcmd", None) == "set":
         user = me(repo, a)
         text = " ".join(a.text).strip()
@@ -201,10 +205,19 @@ def section_end(lines, heading):
 
 
 def find_line(lines, iid):
+    """(index, Item) of the item line that declares `iid`, in either form. The Item unpacks as (text without the marker, id, attrs)
+    and carries .form so an edit writes the line back in the spelling it had. A bare 4-hex core finds the one prefixed item with it."""
+    kind = iid[0] if re.match(r"[a-z]-", iid) else None
+    bare = re.fullmatch(grammar().core_src, iid)
+    hits = []
     for i, l in enumerate(lines):
-        it = parse_item(l) if l.startswith("- ") else None
-        if it and it[1] == iid:
-            return i, (re.sub(r"^-\s+", "", it[0]), it[1], it[2])
+        it = parse_item(l, kind) if l.startswith("- ") and maybe_item(l) else None
+        if it and (it[1] == iid or (bare and grammar().split(it[1])[1] == iid)):
+            hits.append((i, Item(re.sub(r"^-\s+", "", it[0]), it[1], it[2], it.form, it.indent, it.body)))
+    if len(hits) == 1 or (hits and not bare):
+        return hits[0]
+    if hits:
+        raise WsError(f"{iid} matches {len(hits)} items; write the kind prefix too ({', '.join(h[1][1] for h in hits)})", 2)
     raise WsError(f"{iid} not found", 2)
 
 
@@ -218,16 +231,21 @@ def parse_kv(pairs):
     return out
 
 
+def validate_levels(iid, attrs):
+    for k in ("pri", "ext", "sev"):
+        if attrs.get(k) and attrs[k] not in LEVEL:
+            raise WsError(f"{k} must be xlo|lo|mid|hi|xhi or 0..5", 2)
+
+
 def validate_task(iid, attrs):
     st = attrs.get("st", "OPEN")
-    if st not in TASK_ST:
-        raise WsError(f"st must be one of {sorted(TASK_ST)}", 2)
+    if not valid_status(st):
+        raise WsError("st must be a command state, PENDING, DONE or n/m / n%", 2)
     if st == "BLOCKED" and not attrs.get("reason"):
         raise WsError("BLOCKED needs reason=<words-with-hyphens> or reason=o-xxxx", 2)
     if attrs.get("due") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", attrs["due"]):
         raise WsError("due must be YYYY-MM-DD", 2)
-    if attrs.get("prio") and attrs["prio"] not in ("high", "med", "low"):
-        raise WsError("prio must be high, med or low", 2)
+    validate_levels(iid, attrs)
 
 
 def cmd_task(repo, a):
@@ -240,21 +258,24 @@ def _task(repo, a):
     lines = load(repo, TASKS)
     if a.tcmd == "add":
         iid = new_id(repo, "t")
-        attrs = {"for": "@" + (a.for_ or user).lstrip("@"), "st": "OPEN"}
+        attrs = {"for": "@" + a.for_.lstrip("@")} if a.for_ else {}      # no `for=` unless someone is addressed; no `st=` for OPEN, the default
         if a.touching:
             attrs["touching"] = a.touching
         if a.requires:
             attrs["requires"] = a.requires
-        for k in ("due", "prio", "ms"):
+        if a.required_by:
+            attrs["required_by"] = a.required_by
+        for k in ("due", "pri", "ext", "sev", "ms"):
             if getattr(a, k):
                 attrs[k] = getattr(a, k)
         validate_task(iid, attrs)
-        line = "- " + render_item(" ".join(a.text), iid, attrs)
+        line = "- " + render_item(" ".join(a.text), iid, attrs, "lead")
         lines.insert(section_end(lines, "## Tasks"), line)
         atomic_write(repo.abs(TASKS), "\n".join(lines))
         emit(a, {"id": iid, "line": line}, line)
         return 0
-    i, (text, iid, attrs) = find_line(lines, a.id)
+    i, found = find_line(lines, a.id)
+    text, iid, attrs = found
     if a.tcmd == "done":
         if a.outcome and not repo.exists(a.outcome.split("#")[0]):
             raise WsError(f"outcome not found: {a.outcome}", 2)
@@ -272,7 +293,7 @@ def _task(repo, a):
         else:
             attrs[k] = v
     validate_task(iid, attrs)
-    lines[i] = "- " + render_item(new_text, iid, attrs)
+    lines[i] = "- " + render_item(new_text, iid, attrs, found.form)
     atomic_write(repo.abs(TASKS), "\n".join(lines))
     st = upd.get("st")
     if st in ("STARTED", "INCOMPLETE", "BLOCKED"):
@@ -293,18 +314,24 @@ def _item(repo, a):
         iid = new_id(repo, "o")
         if a.type not in ITEM_TYPES:
             raise WsError(f"type must be one of {sorted(ITEM_TYPES)}", 2)
-        attrs = {"type": a.type, "for": "@" + (a.for_ or user).lstrip("@")}
+        attrs = {"type": a.type}
+        if a.for_:
+            attrs["for"] = "@" + a.for_.lstrip("@")
         if a.src:
             attrs["src"] = a.src
-        for k in ("due", "sev"):
+        if a.required_by:
+            attrs["required_by"] = a.required_by
+        for k in ("due", "pri", "ext", "sev"):
             if getattr(a, k):
                 attrs[k] = getattr(a, k)
-        line = "- " + render_item(" ".join(a.text), iid, attrs)
+        validate_levels(iid, attrs)
+        line = "- " + render_item(" ".join(a.text), iid, attrs, "lead")
         lines.insert(section_end(lines, "## Open"), line)
         atomic_write(repo.abs(ITEMS), "\n".join(lines))
         emit(a, {"id": iid, "line": line}, line)
         return 0
-    i, (text, iid, attrs) = find_line(lines, a.id)
+    i, found = find_line(lines, a.id)
+    text, iid, attrs = found
     if a.icmd == "done":
         if a.outcome and not repo.exists(a.outcome.split("#")[0]):
             raise WsError(f"outcome not found: {a.outcome}", 2)
@@ -322,7 +349,8 @@ def _item(repo, a):
             attrs[k] = v
     if attrs.get("type") not in ITEM_TYPES:
         raise WsError(f"type must be one of {sorted(ITEM_TYPES)}", 2)
-    lines[i] = "- " + render_item(" ".join(a.text) if a.text else text, iid, attrs)
+    validate_levels(iid, attrs)
+    lines[i] = "- " + render_item(" ".join(a.text) if a.text else text, iid, attrs, found.form)
     atomic_write(repo.abs(ITEMS), "\n".join(lines))
     emit(a, {"id": iid, "line": lines[i]}, lines[i])
     return 0
@@ -340,12 +368,12 @@ def _label(repo, a):
             continue
         lines = repo.read(f).split("\n")
         for i, l in enumerate(lines):
-            it = parse_item(l) if "{#" in l else None
+            it = parse_item(l, a.id[0] if re.match(r"[a-z]-", a.id) else None) if maybe_item(l) else None
             if it and it[1] == a.id:
                 text, iid, attrs = it
                 for k, v in kv.items():
                     attrs.pop(k, None) if v == "" else attrs.__setitem__(k, v)
-                lines[i] = l[:len(l) - len(l.lstrip())] + render_item(text.lstrip(), iid, attrs)
+                lines[i] = it.indent + "- " + render_item(it.body, iid, attrs, it.form)
                 atomic_write(repo.abs(f), "\n".join(lines))
                 emit(a, {"file": f, "line": lines[i]}, f"{f}: {lines[i]}")
                 return 0
@@ -354,18 +382,20 @@ def _label(repo, a):
 
 # ---- status and start ------------------------------------------------------------
 def read_tasks(repo):
+    """Open tasks with their relations folded in: `requires` and `intersects` (comma-joined full ids; only `requires` makes a task wait)
+    and `touching`, from the item line and from the relation lines indented below it."""
     out = []
-    for n, ln in task_lines(repo, TASKS):
-        it = parse_item(ln)
-        if it and it[1].startswith("t-") and it[1] != "t-0000":
-            out.append({"id": it[1], "text": it[0].lstrip("- ").strip(), "line": n, **it[2]})
+    if repo.exists(TASKS):
+        for n, it, rel in scan_items(repo.read(TASKS), "t"):
+            if it[1].startswith("t-") and it[1] != "t-0000":
+                out.append({"id": it[1], "text": it[0].lstrip("- ").strip(), "line": n, **it[2], **rel})
     return out
 
 
 def read_items(repo):
     out = []
     for n, ln in task_lines(repo, ITEMS):
-        it = parse_item(ln)
+        it = parse_item(ln, "o")
         if it and it[1].startswith("o-") and it[1] != "o-0000":
             out.append({"id": it[1], "text": it[0].lstrip("- ").strip(), **it[2]})
     return out
@@ -388,8 +418,8 @@ def classify(repo):
             last = ment.get(t["id"])
             if last is None or now() - last > timedelta(hours=stale_h):
                 stale.append(t)
-    rank = {"high": 0, "med": 1, "low": 3}
-    ready.sort(key=lambda t: (rank.get(t.get("prio"), 2), t.get("due", "9999-99-99")))
+    ready.sort(key=lambda t: (LEVEL_RANK.get(t.get("pri"), 5), t.get("due", "9999-99-99"),
+                              LEVEL_RANK.get(t.get("ext"), 5), t["id"]))
     return tasks, ready, blocked, stale
 
 
@@ -467,7 +497,7 @@ def cmd_start(repo, a):
         if s:
             out.append(f"{h[3:]}: " + " ".join(x.strip("- ") for x in s)[:240])
     tasks, ready, blocked, stale = classify(repo)
-    mine = [t for t in tasks if user and t.get("for") == "@" + user]
+    mine = [t for t in tasks if user and t.get("for") in (None, "@" + user)]      # unassigned work is nobody's in particular, so it shows here
     started = [t for t in tasks if t.get("st") == "STARTED"]
     out.append("== tasks")
     for t in mine:
@@ -478,7 +508,7 @@ def cmd_start(repo, a):
     out.append(f"  ready: {len(ready)}  blocked: {len(blocked)}  stale STARTED: {', '.join(t['id'] for t in stale) or 'none'}")
     items = read_items(repo)
     out.append("== open items")
-    for i in [x for x in items if user and x.get("for") == "@" + user][:6]:
+    for i in [x for x in items if user and x.get("for") in (None, "@" + user)][:6]:
         out.append(f"  for you {i['id']} {i.get('type', ''):10} {i['text'][:80]}")
     out.append(f"  total: {len(items)}")
     rows = []

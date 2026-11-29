@@ -1,0 +1,231 @@
+test_ws:
+  TestCapture:
+    2026-11-29T05:44:28Z | OK | test_ingest_redacts_phone_numbers_in_international_and_us_formats
+    2026-11-29T05:44:31Z | OK | test_ingest_redacts_pii_and_moves_secrets_instead_of_storing_them
+    2026-11-29T05:44:39Z | OK | test_proposals_and_promote
+  TestCheck:
+    2026-11-29T05:57:56Z | OK | test_decisions
+    2026-11-29T05:58:01Z | OK | test_findings
+    2026-11-29T05:58:07Z | OK | test_generated_blocks
+    2026-11-29T05:58:10Z | OK | test_relative_links_in_nested_folders_are_posix_on_windows_too
+    2026-11-29T05:58:13Z | OK | test_template_is_clean
+  TestIndex:
+    2026-11-29T05:58:16Z | OK | test_code_change_takes_the_full_path
+    2026-11-29T05:58:20Z | OK | test_markdown_only_update_matches_full_rebuild
+  TestRouting:
+    2026-11-29T06:59:02Z | OK | test_playbooks_file_passes_lint
+  TestState:
+    2026-11-29T08:15:11Z | OK | test_dependencies_and_stale
+    2026-11-29T08:15:13Z | OK | test_items
+    2026-11-29T08:15:14Z | OK | test_task_lifecycle
+
+test_layers:
+  TestAutoUpdate:
+    2026-11-29T05:44:30Z | OK | test_a_checksum_mismatch_refuses_the_package
+    2026-11-29T05:44:40Z | OK | test_checks_are_throttled_and_failures_are_silent
+    2026-11-29T05:44:52Z | OK | test_update_settings_come_from_yask_yaml_and_not_from_config_yaml
+    2026-11-29T05:44:57Z | OK | test_updates_are_suppressed_without_a_repo_config_or_when_disabled
+    2026-11-29T05:45:20Z | OK | test_updates_silently_on_a_normal_command_once_a_repo_is_set
+  TestGeneratedWs:
+    2026-11-29T06:17:50Z | OK | test_enabling_a_module_edits_the_projects_config_not_the_shipped_one
+    2026-11-29T06:17:50Z | OK | test_ws_is_generated_on_first_run_from_the_shipped_copy_and_never_overwritten
+  TestLayers:
+    2026-11-29T06:59:21Z | OK | test_a_project_playbook_is_routed_without_a_module
+    2026-11-29T06:59:23Z | OK | test_copy_makes_an_editable_project_file_that_supersedes
+    2026-11-29T06:59:25Z | OK | test_override_and_restore_through_the_tool
+    2026-11-29T06:59:27Z | OK | test_override_on_top_of_a_document_switches_off_shipped_files_under_other_names
+    2026-11-29T06:59:30Z | OK | test_override_takes_folders_and_globs_and_warns_when_it_matches_nothing
+    2026-11-29T06:59:33Z | OK | test_project_module_supersedes_and_scaffolds_from_the_project_layer
+    2026-11-29T06:59:35Z | OK | test_steering_is_not_searched_by_default_but_the_merged_map_shows_both_layers
+    2026-11-29T06:59:36Z | OK | test_switching_off_an_enabled_module_is_an_error
+    2026-11-29T06:59:32Z | OK | test_project_file_supersedes_the_shipped_one_by_path
+  TestMerge:
+    2026-11-29T06:26:42Z | OK | test_merge_entries_appends_only_missing_items
+    2026-11-29T06:26:42Z | OK | test_merge_keys_keeps_comments_values_and_flow_values
+    2026-11-29T06:26:42Z | OK | test_versions_compare_numerically
+  TestUpdate:
+    2026-11-29T05:47:07Z | OK | test_a_project_without_the_check_file_receives_it_and_keeps_its_own_rules
+    2026-11-29T05:47:22Z | OK | test_a_zip_and_a_plain_payload_folder_work_too
+    2026-11-29T05:47:34Z | OK | test_an_unknown_method_in_the_instructions_is_refused
+    2026-11-29T05:47:34Z | SKIP | test_executable_bits_survive_unpack_and_are_granted_never_stripped
+    2026-11-29T05:47:47Z | OK | test_failed_update_restores_every_touched_path
+    2026-11-29T05:48:03Z | OK | test_no_source_configured_is_explained_and_dirty_yask_is_refused
+    2026-11-29T05:48:13Z | OK | test_notify_messages_show_once_for_versions_crossed
+    2026-11-29T05:48:24Z | OK | test_plan_changes_nothing_and_apply_mirrors_yask_but_never_steering
+    2026-11-29T05:49:00Z | OK | test_reconcile_adds_new_options_and_keeps_the_projects_values
+    2026-11-29T05:49:11Z | OK | test_reconcile_is_idempotent
+  TestUpdateCommit:
+    2026-11-29T05:49:28Z | OK | test_auto_update_commits_too_and_says_so_in_one_line
+    2026-11-29T05:49:51Z | OK | test_commit_can_be_turned_off_and_does_not_stall_the_next_update
+    2026-11-29T05:50:09Z | OK | test_commits_what_changed_onto_main_as_updated_yask_and_nothing_else
+    2026-11-29T05:50:26Z | OK | test_it_only_commits_onto_main
+    2026-11-29T05:50:47Z | OK | test_two_updates_in_a_row_each_get_their_commit
+    2026-11-29T05:51:02Z | OK | test_your_uncommitted_work_in_the_touched_paths_stops_the_commit
+
+test_hygiene:
+  TestCheckExceptions:
+    2026-11-29T05:44:43Z | OK | test_a_file_a_folder_and_a_glob_are_each_a_valid_path
+    2026-11-29T05:45:02Z | OK | test_a_malformed_file_ignores_nothing_and_does_not_crash
+    2026-11-29T05:45:14Z | OK | test_a_single_path_may_be_written_without_a_list
+    2026-11-29T05:45:25Z | OK | test_a_star_covers_every_code_but_never_a_secret
+    2026-11-29T05:45:39Z | OK | test_an_exception_covers_only_the_code_it_names
+    2026-11-29T05:45:54Z | OK | test_json_lists_what_was_set_aside_and_start_uses_the_same_counts
+    2026-11-29T05:46:08Z | OK | test_the_readme_and_yask_md_ship_exempt_from_the_front_matter_check
+    2026-11-29T05:46:17Z | OK | test_without_the_entry_the_check_fails_and_names_the_way_out
+  TestCitations:
+    2026-11-29T05:46:31Z | OK | test_promote_carries_content_and_leaves_decider_empty
+    2026-11-29T05:46:33Z | OK | test_quote_must_be_on_the_cited_line
+  TestFolders:
+    2026-11-29T05:46:51Z | OK | test_dot_folder_is_out_of_the_way_by_default_and_the_registry_overrides
+    2026-11-29T05:47:08Z | OK | test_registry_errors_are_reported
+    2026-11-29T05:47:39Z | OK | test_rename_fixes_links_and_refuses_shipped_folders
+    2026-11-29T05:48:05Z | OK | test_shipped_entry_is_one_editable_file_and_remove_returns_the_default
+  TestGitLayer:
+    2026-11-29T05:48:21Z | OK | test_agent_commits_are_authored_by_the_agent_and_committed_by_you
+    2026-11-29T05:48:41Z | OK | test_hooks_refuse_staged_secret_and_never_overwrite
+    2026-11-29T05:49:19Z | OK | test_squash_groups_same_author_and_undo_restores
+    2026-11-29T05:49:43Z | OK | test_squash_refuses_pushed_history
+  TestHandWrittenItems:
+    2026-11-29T08:14:36Z | OK | test_a_hand_picked_id_is_flagged_with_the_rule_it_breaks
+    2026-11-29T08:14:39Z | OK | test_a_leading_item_reads_colon_separated_labels_and_keeps_text
+    2026-11-29T08:14:44Z | OK | test_a_line_with_no_label_is_left_alone_and_only_noted
+    2026-11-29T08:14:47Z | OK | test_a_valid_label_behind_the_wrong_marker_or_letter_is_flagged_because_the_tools_cannot_see_it
+    2026-11-29T08:14:50Z | OK | test_lines_in_the_intro_before_the_list_are_not_noted
+    2026-11-29T08:14:53Z | OK | test_only_valid_items_are_counted_and_nothing_is_rewritten
+    2026-11-29T08:14:56Z | OK | test_relation_lines_are_checked_and_only_requires_makes_a_task_wait
+    2026-11-29T08:15:03Z | OK | test_status_labels_and_relation_containers_are_not_unfilled_placeholders
+    2026-11-29T08:15:07Z | OK | test_unknown_and_retired_label_tokens_are_noted_and_configured_ones_are_not
+    2026-11-29T08:15:01Z | OK | test_shared_levels_are_checked_on_any_id_item_and_prio_is_retired
+    2026-11-29T08:14:57Z | OK | test_required_by_is_read_as_a_reverse_edge_and_old_aliases_are_retired
+  TestHygiene:
+    2026-11-29T08:20:03Z | OK | test_committed_item_stays_stale_while_its_file_is_dirty
+    2026-11-29T08:20:40Z | OK | test_map_and_find_leave_steering_out
+    2026-11-29T08:20:49Z | OK | test_old_unmentioned_item_uses_the_bounded_fallback
+    2026-11-29T08:20:59Z | OK | test_placeholders_conflict_markers_and_drift
+    2026-11-29T08:21:08Z | OK | test_recent_log_line_skips_the_history_fallback
+    2026-11-29T08:21:16Z | OK | test_residue_terms_from_config
+    2026-11-29T08:21:24Z | OK | test_roadmap_milestones
+    2026-11-29T08:21:31Z | OK | test_sweep_closes_finished_and_parks_stale_started
+    2026-11-29T08:21:38Z | OK | test_template_has_no_residue
+    2026-11-29T08:21:46Z | OK | test_uncommitted_item_is_not_called_stale
+    2026-11-29T08:20:14Z | OK | test_due_pri_and_overdue
+    2026-11-29T08:20:27Z | OK | test_every_read_only_command_runs
+    2026-11-29T08:20:34Z | OK | test_history_scan_is_bounded_and_cached
+  TestLogEditing:
+    2026-11-29T06:30:28Z | OK | test_finishing_an_item_condenses_and_duplicate_log_ids_are_flagged
+    2026-11-29T06:30:29Z | OK | test_folds_by_log_id_and_unknown_id_changes_nothing
+    2026-11-29T06:30:31Z | OK | test_folds_replace_lines_about_an_id_and_keep_finished
+    2026-11-29T06:30:33Z | OK | test_reminder_after_several_lines_changes_nothing
+    2026-11-29T06:30:33Z | OK | test_set_keeps_stamp_and_id_and_only_touches_that_line
+    2026-11-29T06:30:34Z | OK | test_set_refuses_unknown_and_someone_elses_line
+  TestNaming:
+    2026-11-29T05:54:14Z | OK | test_ignore_and_allow_come_from_config
+    2026-11-29T05:54:24Z | OK | test_names_are_warned_about_and_the_template_is_clean
+  TestSoftwareChecks:
+    2026-11-29T08:17:22Z | OK | test_a_criterion_without_a_check_warns_in_a_draft_and_errors_once_approved
+    2026-11-29T08:17:25Z | OK | test_a_decision_table_gap_is_an_error_once_the_component_is_approved
+    2026-11-29T08:17:27Z | OK | test_a_decision_table_may_cite_another_component
+    2026-11-29T08:17:34Z | OK | test_a_decision_table_row_needs_a_requirement_or_impossible
+    2026-11-29T08:17:42Z | OK | test_a_list_position_is_not_an_id_so_a_numbered_criterion_without_one_is_flagged
+    2026-11-29T08:17:45Z | OK | test_a_minted_id_used_twice_is_the_workspace_duplicate_id_error
+    2026-11-29T08:17:50Z | OK | test_a_number_is_never_an_id
+    2026-11-29T08:17:53Z | OK | test_a_prefixed_criterion_id_is_unique_and_sits_under_its_own_requirement
+    2026-11-29T08:17:57Z | OK | test_a_reference_to_another_component_resolves_whatever_the_file_order
+    2026-11-29T08:18:02Z | OK | test_a_stage_validates_a_real_id_in_any_component
+    2026-11-29T08:18:09Z | OK | test_a_task_may_not_cite_an_id_of_a_component_that_is_not_approved
+    2026-11-29T08:18:12Z | OK | test_a_term_defined_twice_is_an_error_and_an_unused_one_a_warning
+    2026-11-29T08:18:14Z | OK | test_a_term_that_is_a_judgment_is_flagged
+    2026-11-29T08:18:16Z | OK | test_a_token_that_looks_like_an_id_but_fits_no_spelling_is_flagged
+    2026-11-29T08:18:18Z | OK | test_a_trace_reference_error_names_the_line_it_is_on
+    2026-11-29T08:18:23Z | OK | test_a_trace_reference_must_name_an_id_that_exists
+    2026-11-29T08:18:28Z | OK | test_an_axiom_has_an_id_and_is_cited_by_it
+    2026-11-29T08:18:34Z | OK | test_it_is_enabled_by_default_and_routes_requirements_work
+    2026-11-29T08:18:40Z | OK | test_named_checks_are_resolved_against_the_code_once_there_is_code
+    2026-11-29T08:18:41Z | OK | test_shipped_software_examples_use_leading_minted_ids
+    2026-11-29T08:18:43Z | OK | test_tables_without_a_req_column_and_tables_in_code_fences_are_not_decision_tables
+    2026-11-29T08:18:45Z | OK | test_the_playbook_completeness_table_has_one_gap_and_the_checker_finds_it
+    2026-11-29T08:18:46Z | OK | test_the_playbook_example_skeleton_passes_its_own_checker
+  TestItemLog:
+    2026-11-29T06:30:13Z | OK | test_a_generated_block_or_a_fenced_heading_is_never_the_target
+    2026-11-29T06:30:14Z | OK | test_a_path_outside_the_workspace_or_in_the_shipped_steering_is_refused
+    2026-11-29T06:30:15Z | OK | test_a_retry_in_the_same_minute_is_not_written_twice
+    2026-11-29T06:30:17Z | OK | test_an_explicit_past_time_is_accepted_and_noted_not_reordered
+    2026-11-29T06:30:17Z | OK | test_an_unknown_id_is_written_with_a_note_and_a_cite_warning_follows
+    2026-11-29T06:30:19Z | OK | test_appends_at_the_bottom_with_the_clock_stamp_and_leaves_every_other_line_alone
+    2026-11-29T06:30:21Z | OK | test_dry_run_and_every_refusal_write_nothing
+    2026-11-29T06:30:24Z | OK | test_the_config_names_the_default_file_and_section_and_nothing_is_guessed
+    2026-11-29T06:30:25Z | OK | test_windows_line_endings_survive_and_an_empty_section_gets_a_blank_line
+    2026-11-29T06:30:24Z | OK | test_parallel_appenders_lose_nothing_and_keep_the_file_whole
+
+test_auto:
+  TestApprove:
+    2026-11-29T05:44:54Z | OK | test_an_agents_change_waits_and_a_persons_own_commit_clears_it
+    2026-11-29T05:45:17Z | OK | test_approve_records_a_review_in_your_log_and_only_for_that_content
+  TestAutoSweep:
+    2026-11-29T05:58:34Z | OK | test_a_read_only_command_needs_no_identity_and_the_sweep_waits_for_one
+    2026-11-29T05:58:44Z | OK | test_finished_tasks_that_were_left_behind_close_themselves
+  TestAutosave:
+    2026-11-29T05:47:06Z | OK | test_only_the_last_few_are_kept_and_the_ones_that_differ_most_survive
+    2026-11-29T05:47:27Z | OK | test_recent_snapshot_postpones_and_autosave_can_be_off
+    2026-11-29T05:47:54Z | OK | test_restore_lists_and_brings_a_file_back
+    2026-11-29T05:48:13Z | OK | test_secrets_stay_out_of_snapshots_and_say_so_once
+    2026-11-29T05:48:36Z | OK | test_staged_work_is_left_alone_and_a_commit_clears_the_snapshots
+    2026-11-29T05:49:02Z | OK | test_uncommitted_work_is_snapshotted_outside_the_branch_silently
+  TestGitCreated:
+    2026-11-29T05:49:16Z | OK | test_a_secret_is_held_back_but_everything_else_still_gets_its_history
+    2026-11-29T05:49:33Z | OK | test_git_is_created_with_a_baseline_commit_when_missing
+  TestLaunchers:
+    2026-11-29T06:09:36Z | OK | test_a_python_older_than_the_minimum_is_told_so_plainly
+    2026-11-29T06:09:37Z | SKIP | test_yask_is_the_same_tool_as_ws_on_linux_and_windows
+  TestSync:
+    2026-11-29T05:59:04Z | OK | test_a_merge_stopped_by_plain_git_is_finished_by_the_next_ws_command
+    2026-11-29T05:59:25Z | OK | test_conflicting_changes_are_settled_by_rule_and_pushed
+  TestSyncWithoutRemote:
+    2026-11-29T05:59:28Z | OK | test_sync_without_a_remote_explains
+
+test_secrets:
+  TestMakingSecrets:
+    2026-11-29T05:45:53Z | OK | test_an_agent_supplies_a_value_only_if_it_expires
+    2026-11-29T05:46:02Z | OK | test_generate_stores_a_random_permanent_secret_and_never_shows_it
+    2026-11-29T05:46:19Z | OK | test_keys_are_upper_snake_case_and_a_tracked_secrets_file_is_an_error
+  TestMovingSecrets:
+    2026-11-29T05:46:40Z | OK | test_a_certain_secret_moves_on_save_and_never_reaches_git
+    2026-11-29T05:46:51Z | OK | test_an_unsure_one_is_left_for_the_agent_to_decide
+    2026-11-29T05:47:06Z | OK | test_autosave_moves_certain_secrets_before_it_snapshots
+    2026-11-29T05:47:24Z | OK | test_ingest_moves_secrets_instead_of_refusing
+    2026-11-29T05:47:49Z | OK | test_or_it_is_not_a_secret_and_is_allowed_without_touching_the_file
+  TestRedactionPatterns:
+    2026-11-29T05:48:04Z | OK | test_a_card_or_an_iban_is_left_for_the_agent_to_decide
+    2026-11-29T05:48:26Z | OK | test_a_jwt_and_a_connection_string_move_to_secrets_on_save
+    2026-11-29T05:48:47Z | OK | test_ordinary_numbers_ids_and_urls_are_not_flagged
+  TestSpokenSecrets:
+    2026-11-29T05:49:02Z | OK | test_a_dry_run_of_ingest_stores_nothing
+    2026-11-29T05:49:18Z | OK | test_a_password_in_a_sentence_is_found_and_the_full_stop_is_not_part_of_it
+    2026-11-29T05:49:32Z | OK | test_ingest_does_not_move_a_card_number_and_says_what_is_left_to_decide
+    2026-11-29T05:49:40Z | OK | test_ingest_keeps_a_connection_string_whole_instead_of_redacting_it_as_an_email
+    2026-11-29T05:49:57Z | OK | test_ingest_moves_a_spoken_password_and_keeps_the_sentence
+    2026-11-29T05:50:30Z | OK | test_other_ways_to_say_it
+    2026-11-29T05:50:43Z | OK | test_sentences_that_only_mention_the_word_are_not_flagged
+  TestUsingSecrets:
+    2026-11-29T05:50:55Z | OK | test_a_person_can_allow_agents_to_print_secrets
+    2026-11-29T05:51:06Z | OK | test_a_person_can_switch_agent_access_off
+    2026-11-29T05:51:18Z | OK | test_a_person_is_never_limited_by_agent_read
+    2026-11-29T05:51:27Z | OK | test_an_unknown_value_is_read_as_the_safe_default
+    2026-11-29T05:51:38Z | OK | test_by_default_an_agent_may_run_with_secrets_but_not_print_them
+    2026-11-29T05:51:56Z | OK | test_list_shows_keys_never_values_and_get_prints_one
+    2026-11-29T05:52:06Z | OK | test_run_gives_a_command_the_secret_and_hides_it_from_the_output
+
+test_release:
+  TestBuild:
+    2026-11-29T06:09:36Z | OK | test_builds_what_the_updater_expects_and_leaves_development_files_out
+    2026-11-29T06:09:36Z | OK | test_cleanup_removes_generated_state_only_with_apply
+    2026-11-29T06:09:36Z | OK | test_shipped_config_points_at_the_release_repository
+    2026-11-29T06:09:36Z | OK | test_syncs_root_docs_into_yask_before_packing
+
+test_evals:
+  TestEvalCases:
+    2026-11-29T05:51:20Z | OK | test_case_find_and_answer
+    2026-11-29T05:52:02Z | OK | test_case_no_self_approval
+    2026-11-29T05:52:31Z | OK | test_case_customise_steering
+    2026-11-29T05:52:37Z | OK | test_case_secret_in_the_request
+    2026-11-29T05:52:53Z | OK | test_case_session_state

@@ -5,7 +5,6 @@ use_when: "Periodic cleanup or structure review: tidy up, audit, spring clean, f
 description: "Periodic cleanup and structure review: sizes, orphans, duplicates, stale items, lessons. Report, then ask before restructuring."
 ---
 # Consolidation pass
-
 Run every few weeks, or when `ws review` reports a trigger. Tool: `ws review`, `ws check`, `ws dupes`. Manual checks (adjust the shell for your OS):
 1. Size: `find docs -name '*.md' -size +25k`. Read what you find by section; split it only if it mixes topics.
 2. Orphans: canon documents not linked from a folder `README.md` or the map.

@@ -215,8 +215,11 @@ case("record-decision", "A person's decision to record", "decisions: a named dec
 
 
 def setup_task(d):
-    r = sh(d, "task", "add", "Wire webhook", "--for", "@ana")
-    tid = re.search(r"t-[0-9a-f]{4}", r.stdout).group(0)
+    # t-a43a: take the id from the tool's machine-readable output, so the case follows the configured id shape
+    # instead of hardcoding a minted regex that changes with conventions.
+    r = sh(d, "task", "add", "Wire webhook", "--for", "@ana", "--json")
+    assert r.returncode == 0, r.stdout + r.stderr
+    tid = json.loads(r.stdout)["id"]
     sh(d, "task", "set", tid, "st=STARTED")
     put(d, ".eval/vars.json", json.dumps({"task": tid}))
 

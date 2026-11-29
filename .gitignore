@@ -20,7 +20,7 @@ _workboard/.cold/
 *.wav
 *.mp3
 
-# release builds (regenerate with .dev_yask/build_release.py)
+# release builds (regenerate with .dev_yask/scripts/build_release.py)
 dist/
 
 # tool caches (any Python tooling in the project)

@@ -1,7 +1,7 @@
 """Clear generated local state before pushing this template to a remote.
 
-  python3 .dev_yask/cleanup.py           dry run: list what would be removed
-  python3 .dev_yask/cleanup.py --apply   remove it
+  python3 .dev_yask/scripts/cleanup.py           dry run: list what would be removed
+  python3 .dev_yask/scripts/cleanup.py --apply   remove it
 
 Removes only generated state: _steering/.ws/, _steering/.yask_cache/, dist/, __pycache__/ and stray .pyc files.
 Never touches .git/, _steering/.yask/, .github/, .dev_yask/ or source documents.
@@ -13,7 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DECISIONS = ("OLD_README.md", ".secrets", ".apikeys")
 
 

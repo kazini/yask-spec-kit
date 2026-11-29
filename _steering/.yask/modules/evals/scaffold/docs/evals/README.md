@@ -3,7 +3,6 @@ kind: canon
 description: "Test cases for the workspace itself. One file per case; cases are never edited to make them pass."
 ---
 # Evals
-
 One file per case, from `_steering/.yask/templates/eval-case.md`; procedure: `run-evals.md`. Write a case when an agent:
 
 - proceeds without confirmation or runs past a gate;

@@ -27,5 +27,5 @@ patterns:
 allow: []
 manual_review:
   - personal data that is not needed (names, health, financial)
-  - phone numbers without a + or parentheses, card or account numbers in other formats, national ids: no pattern here can tell them from other numbers
+  - "phone numbers without a + or parentheses, card or account numbers in other formats, national ids: no pattern here can tell them from other numbers"
   - client confidential material outside the contract's scope

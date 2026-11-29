@@ -8,17 +8,18 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .checks import LOGLINE, finding, last_log_mentions, log_files
+from .checks import LEVEL, LOGLINE, finding, last_log_mentions, log_files
 from .index import ID_REF
 from .repo import WsError
+from .idsyntax import maybe_item, scan_items
 from .util import atomic_write, day, emit, locked, new_id, now, parse_item, render_item
 
 TASKS, ITEMS, ROADMAP = "tasks.md", "_workboard/open-items.md", "docs/roadmap.md"
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-LEVEL = {"high", "med", "low"}
 MS_ST = {"OPEN", "DONE", "SLIPPED"}
 HTML = {"br", "p", "b", "i", "a", "img", "kbd", "code", "details", "summary", "sub", "sup", "ul", "li", "ol", "table", "tr", "td", "th", "div", "span", "hr", "h1", "h2", "h3"}
 PH = re.compile(r"<([A-Za-z][^<>\n]{2,60})>")
+LABEL_VALUE = re.compile(r"\b[\w-]+=<[^<>\n]*>|<st=[^<>\n]*>")          # `touching=<...>` and `<st=...>` on item lines are labels, not placeholders
 TOOL_MADE = {"summary.md", "transcript.md", "local-changes.md", "manifest.md", "rejected.md", "module.yaml", ".offloaded.md", "design.md", "sync.md", "requirements.md", "overrides.md", "update-notes.md"}   # created per project or by a tool
 STATE_FILES = (TASKS, ITEMS, "status_log.md")
 HISTORY_VERSION = 1
@@ -33,10 +34,9 @@ def th(repo, key, default):
 def entries(repo, rel, prefix):
     out = []
     if repo.exists(rel):
-        for n, ln in enumerate(repo.read(rel).split("\n"), 1):
-            it = parse_item(ln) if ln.startswith("- ") and "{#" in ln else None
-            if it and it[1].startswith(prefix) and not it[1].endswith("-0000"):
-                out.append({"id": it[1], "text": it[0][2:].strip(), "line": n, **it[2]})
+        for n, it, rf in scan_items(repo.read(rel), prefix[0]):
+            if it[1].startswith(prefix) and not it[1].endswith("-0000"):
+                out.append({"id": it[1], "text": it[0][2:].strip(), "line": n, **it[2], **rf})
     return out
 
 
@@ -226,7 +226,7 @@ def strip_code(text):
 
 
 def placeholders(repo, rel, text):
-    body = strip_code(text)
+    body = LABEL_VALUE.sub("", strip_code(text))
     return sorted({m for m in PH.findall(body) if m.split()[0].lower() not in HTML and "://" not in m and "@" not in m})
 
 
@@ -395,9 +395,11 @@ def attr_findings(repo):
         for e in entries(repo, rel, prefix):
             if e.get("due") and not (DATE.match(e["due"]) and valid_date(e["due"])):
                 F.append(finding("warn", "attribute", rel, f"{e['id']}: due must be a real date, YYYY-MM-DD", e["line"]))
-            for k in ("prio", "sev"):
+            if e.get("prio"):
+                F.append(finding("warn", "attribute", rel, f"{e['id']}: prio is retired; write pri=...", e["line"]))
+            for k in ("pri", "ext", "sev"):
                 if e.get(k) and e[k] not in LEVEL:
-                    F.append(finding("warn", "attribute", rel, f"{e['id']}: {k} must be high, med or low", e["line"]))
+                    F.append(finding("warn", "attribute", rel, f"{e['id']}: {k} must be xlo|lo|mid|hi|xhi or 0..5", e["line"]))
             if prefix == "m-" and e.get("st", "OPEN") not in MS_ST:
                 F.append(finding("error", "milestone", rel, f"{e['id']}: st must be one of {sorted(MS_ST)}", e["line"]))
     ms = {e["id"] for e in entries(repo, ROADMAP, "m-")}
@@ -437,14 +439,15 @@ def apply_fixes(repo, rows, user, agent=False):
         for code, iid, rel, _, msg, _ in rows:
             lines = repo.read(rel).split("\n")
             try:
-                i, (text, _, attrs) = sessions.find_line(lines, iid)
+                i, found = sessions.find_line(lines, iid)
+                text, _, attrs = found
             except WsError:
                 continue
             if code == "leftover-done":
                 del lines[i]
             else:
                 attrs["st"] = "INCOMPLETE"
-                lines[i] = "- " + render_item(text, iid, attrs)
+                lines[i] = "- " + render_item(text, iid, attrs, found.form)
                 sessions.append_log(repo, user, "INCOMPLETE", f"{text[:90]} (parked by ws sweep)", agent, iid)
             atomic_write(repo.abs(rel), "\n".join(lines))
             done.append((code, iid))

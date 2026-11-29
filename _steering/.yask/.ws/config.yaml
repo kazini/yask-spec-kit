@@ -1,5 +1,31 @@
 # Workspace configuration. Defaults; adjust per project.
 naming: { ignore: [], allow: [] }   # ws check naming warnings skip `ignore` paths and accept `allow` names
+conventions:                        # parser defaults; a project may override any value here
+  ids:
+    minted:
+      pattern: "[a-z]-[0-9a-f]{4}"  # canonical: what ws mints and what the playbooks show
+      letters: { task: t, open: o, lesson: l, rejected: r, milestone: m, requirement: q, criterion: c, axiom: a }
+    prefixed:
+      pattern: "[A-Z][A-Z0-9]*-\\d+(?:\\.\\d+)?"
+      example_component: SY         # only for shipped examples and tests, not a rule
+      other_example_component: ST   # second component for cross-component cases
+      axiom_prefix: A               # short axiom id (A1) in examples and tests only
+      example_missing_component: QX # a component that does not exist, for fixture cases only
+      second_missing_component: ZZ  # another, for fixture cases only
+    alternatives: [{pattern: "[a-z]-[a-z0-9]{3,8}", mint: false}]   # readable ids: accepted, never minted
+  status:                           # state-label tokens, exact match and Unicode-normalised; bare or inside <...>. Progress (n/m, n%) is fixed syntax
+    started: ["S", "<S>", "◐", "<◐>"]
+    done: ["D", "<D>", "✓", "☑", "<✓>", "<☑>"]
+  relations:                        # relation-line keys: spelling -> requires | required_by | intersects | touching; a null drops a shipped spelling
+    requires: requires
+    required_by: required_by
+    intersects: intersects
+    touching: touching
+  attributes:
+    task: [for, st, reason, touching, requires, required_by, intersects, due, pri, ext, sev, ms]
+    open_item: [type, for, src, due, touching, requires, required_by, intersects, pri, ext, sev, ms]
+  markers:
+    item: "[]"                      # leading-bracket id on new item lines; fixed, not overridable
 lifecycle:
   git: true                    # create the git repository that keeps the history when there is none
   heal: true                   # settle a merge that stopped on conflicts by rule (ws sync does the same on demand)
@@ -12,7 +38,7 @@ secrets:
   agent_read: run              # what agents may do with ws secret: run = use secrets (run) but not print them (get, expand);
                                # true = also print them; false = nothing. A person is never limited. `run` hides the literal value only.
   temp_hours: 24               # how long a temporary secret an agent supplies lasts
-people: []                    # optional: names allowed as deciders of accepted decisions (empty = any)
+people: {active: [], disabled: []}   # folder names in _workboard/people/ are the members; this map holds status
 modules:
   enabled: [core, knowledge, meetings, decisions, collab, software]   # live setting; each manifest's `default` only seeds new projects
 budgets:
